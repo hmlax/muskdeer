@@ -44,7 +44,7 @@ launchctl bootout "user/$(id -u)/com.hmlax.muskdeer.dw-lan"
 docker-compose -p muskdeer-dw -f .deploy/compose.yaml ps
 ```
 
-现有部署只使用这份专用Compose清单，不能用开发初始化入口覆盖数据。继续保留用户当前启停决定，不批量恢复复制前的运行标志、不自动修改额度或充值。当前铺单直接调用SDK，不新增本地订单账本；已有历史记录保留。
+现有部署只使用这份专用Compose清单，不能用开发初始化入口覆盖数据。2026-11-30按用户要求将其中execution的CPU上限由1核调为3核，仅重建该容器；其余三核心仍为1核，Colima虚拟机仍为8核/14GB。继续保留用户当前启停决定，不批量恢复复制前的运行标志、不自动修改额度或充值。当前铺单直接调用SDK，不新增本地订单账本；已有历史记录保留。
 
 ## 已验证的交付
 
