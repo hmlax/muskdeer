@@ -234,6 +234,10 @@ func (s *Store) syncBudget(ctx context.Context, lease domain.LeaseToken, snapsho
 
 // Budget reads policy only; a read is never submission authority.
 func (s *Store) Budget(ctx context.Context, account string) (*commonmodelv1.TradingAccountPolicy, error) {
+	return s.attemptBudget(ctx, account)
+}
+
+func (s *Store) readBudget(ctx context.Context, account string) (*commonmodelv1.TradingAccountPolicy, error) {
 	var row commonmodelv1.TradingAccountPolicy
 	err := s.db.WithContext(ctx).Model(&commonmodelv1.TradingAccountPolicy{}).Where("account_id = ? AND delete_at IS NULL", account).First(&row).Error
 	return &row, err

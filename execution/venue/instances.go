@@ -123,6 +123,10 @@ func (r *Instances) Workers() []deer.Worker {
 }
 
 func (r *Instances) run(ctx context.Context) (result error) {
+	catalog, err := r.startMakerCatalog(ctx)
+	if err != nil {
+		return err
+	}
 	client, err := r.gateway.Dial(ctx, Config{
 		Target:  r.connection.Target,
 		Token:   os.Getenv(r.connection.TokenEnv),
@@ -158,6 +162,9 @@ func (r *Instances) run(ctx context.Context) (result error) {
 	}
 	r.client.Store(&gatewaySession{Client: client})
 	group, work := errgroup.WithContext(ctx)
+	if catalog != nil {
+		group.Go(func() error { return catalog.watch(work, r.ordered[0].logger) })
+	}
 	group.Go(func() error { return r.watchWashControls(work) })
 	for _, child := range r.ordered {
 		group.Go(func() error { return child.maintainInstance(work) })
@@ -183,6 +190,28 @@ func (r *Instances) run(ctx context.Context) (result error) {
 		}
 	}
 	return result
+}
+
+func (r *Instances) startMakerCatalog(ctx context.Context) (*makerCatalog, error) {
+	var ids []int64
+	for _, child := range r.ordered {
+		if child.directMaker() {
+			ids = append(ids, child.cfg.InstanceID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	catalog := newMakerCatalog(r.store.db, ids)
+	if err := catalog.refresh(ctx); err != nil {
+		return nil, err
+	}
+	for _, child := range r.ordered {
+		if child.directMaker() {
+			child.catalog = catalog
+		}
+	}
+	return catalog, nil
 }
 
 func (r *Runtime) maintainInstance(ctx context.Context) error {

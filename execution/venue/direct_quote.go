@@ -159,6 +159,9 @@ func quoteConfigCheckedFrom(ctx context.Context) bool {
 // Read current configuration only. No order transaction, lease or journal is
 // created or held across the external operation.
 func (r *Runtime) checkDirectQuoteConfig(ctx context.Context, profile *common.VenueProfilePolicy) error {
+	if r.catalog != nil {
+		return r.checkCatalogConfig(ctx, profile, true)
+	}
 	var active int64
 	err := r.db.WithContext(ctx).Model(&model.StrategyInstance{}).
 		Joins("JOIN strategy_templates AS template ON template.id = strategy_instances.template_id AND template.revision = strategy_instances.template_revision AND template.enabled AND template.delete_at IS NULL").

@@ -33,6 +33,7 @@ import (
 
 // Runtime owns scoped SDK operations and their bounded process lifecycle.
 type Runtime struct {
+	catalog     *makerCatalog
 	washControl atomic.Pointer[washControl]
 	washNext    atomic.Int64
 	washSource  atomic.Int64

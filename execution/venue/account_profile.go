@@ -12,6 +12,13 @@ func (r *Runtime) accountProfile(ctx context.Context, startup *common.VenueProfi
 	if r.cfg.InstanceID == 0 {
 		return startup, nil
 	}
+	if r.directMaker() {
+		policy, err := r.store.Budget(ctx, AccountID(startup.UserId, startup.FundId))
+		if err != nil {
+			return nil, err
+		}
+		return venueconfig.ProfileWithPolicy(startup, policy)
+	}
 	return venueconfig.CurrentProfile(ctx, r.db, startup)
 }
 

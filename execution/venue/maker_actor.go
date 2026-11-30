@@ -70,7 +70,7 @@ func (r *Runtime) admitMakerIntent(ctx context.Context, startup *common.VenuePro
 		book = current
 		return nil
 	})
-	group.Go(func() error { return r.checkDirectQuoteConfig(reads, startup) })
+	group.Go(func() error { return r.checkMakerAdmissionConfig(reads, startup) })
 	if err := group.Wait(); err != nil {
 		return err
 	}
@@ -166,6 +166,7 @@ func (r *Runtime) applyMakerIntent(ctx context.Context, profile *common.VenuePro
 	}
 	defer leave()
 	ctx = withQuoteAttemptObservation(ctx)
+	ctx = withQuoteAttemptPolicy(ctx, r.store, AccountID(profile.UserId, profile.FundId))
 	if plan == nil {
 		return quoteFailed(quoteStepProtection, r.protectMakerIntent(ctx, profile))
 	}
