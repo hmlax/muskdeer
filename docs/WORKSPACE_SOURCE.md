@@ -22,3 +22,12 @@ make admin-deps admin-frontend-build admin-frontend-check
 两端前端的既有`.env.local`只作为私有本地运行配置原样保留，不进入Git。编译前保留原环境中的必要设置，不生成或替换部署密钥。
 
 构建含未提交修改的工作树时，应保存源码清单及内容摘要，并在构建记录中明确标注工作树内容；提交SHA只能标识已提交部分。镜像摘要、构建参数及实际部署代次一并保留，不能仅凭可变标签判定来源。
+
+2026-11-30的bd指本机OrbStack。其execution已使用主工作目录内的私有单服务发布清单`.cache/dw-db-read-opt-20261130/bd/compose.execution.release.private.yaml`，构建context显式为主仓库；它从发布前实际容器核对保留环境、证书绑定、两个已有网络、端口、健康和资源限制，不再以缓存worktree作为Compose工作目录。检查当前服务时在主仓库运行：
+
+```sh
+docker compose --project-name muskdeer --project-directory "$PWD" \
+  -f .cache/dw-db-read-opt-20261130/bd/compose.execution.release.private.yaml ps execution
+```
+
+该文件只维护execution，其他服务继续使用其已有清单；不可拿它初始化数据库或批量重建其他服务。下一次构建仍需重新记录实际源码摘要与版本，不把本次已冻结的构建参数当作未来代码身份。dw继续使用目标主目录的`.deploy/compose.yaml`，两边共享本次验证镜像而保留各自配置、数据及交易通道。源码提交与实际复采结果见[当前进度](PROGRESS.md)。
