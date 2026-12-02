@@ -6,11 +6,19 @@
 
 运行`market`、`strategy`、`execution`、`portfolio`、`operator`、`admin`、`platform-ui`、`merchant-ui`。202实例中现有92个做市铺单、93个development_only WashTrade启用；币安人生、STRK、PENDLE、FF、SPX、UB、PIEVERSE七个账户及对应14实例按用户确认保持停用。USDC总额度保持100 USDT，当前铺单目标约1343.63 USDT，预算校验拒绝启动，其WashTrade已启用。BTC网格启用、ETH网格停止，均未改变。本轮新增135个正式启动，原先50个已启用做市/WashTrade不重复启动；不把初始“全部停止”或“仅BTC铺单”快照作为后续运行开关来源。
 
-四核心连接dw已有的独立Himalaya订单服务，使用其内部Docker地址和配套服务凭据，不连接源环境撮合。执行与持仓服务各有本环境CA签发的独立mTLS证书、Nacos配对文档及环境文件；每个环境文件的`NACOS_DATA_CONFIG_ID`、`NACOS_SERVICE_CONFIG_ID`必须分别指向本服务文档，不能复制后保留strategy的文档标识。strategy的内部RPC白名单包含market、execution、portfolio。
+初次部署四核心连接dw独立Himalaya交易通道。2026-12-02只读核对时，现有内部Docker别名已由HAProxy转发到另一台上游主机，dw原订单/撮合/行情发布容器处于停止状态；这是此前已存在的拓扑，不是本次故障或诊断部署造成。保持当前网关路由与配套服务凭据，不恢复旧撮合容器，也不连接bd的源撮合。执行与持仓服务各有本环境CA签发的独立mTLS证书、Nacos配对文档及环境文件；每个环境文件的`NACOS_DATA_CONFIG_ID`、`NACOS_SERVICE_CONFIG_ID`必须分别指向本服务文档，不能复制后保留strategy的文档标识。strategy的内部RPC白名单包含market、execution、portfolio。
 
 业务库和管理库分别复制到独立数据库；账户、策略参数、模板、品种、商户绑定及历史保留。初次部署时，副本中原先启用的183个实例经正式控制仓储停止，追加183条审计，原553条参数历史不变。本轮BTC正式启动后历史由736增至737条；用户后续切换及两项恢复继续追加审计，原736条全行摘要保持。不执行初始化、清空历史、重发UNKNOWN或应用未提交的新迁移。
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
+
+## 2026-12-02 WashTrade 诊断发布
+
+仅替换execution，镜像为`muskdeer-execution:wash-diag-20261202-89ff91306bbd-wip-451148b2f1c9`。诊断代码提交`89ff91306bbd`，从主工作目录构建的实际源码摘要`451148b2f1c9`包含原56份未提交文件；固定Go 1.27.3，原3核/512MiB、环境、证书、网关路由和其他服务保持。镜像归档校验和、配置与文件层在dw核对一致，Compose渲染比较仅execution镜像及构建版本两项元数据变化。
+
+诊断字段与UNKNOWN处理边界见[直发合同](DIRECT_WASH_TRADE.md)。发布前业务库私有备份、控制/参数和历史摘要位于`.deploy/wash-diagnostics-20261202`；没有执行迁移、初始化或业务写接口。原execution镜像仍保留，回退使用同目录`compose-pre-rollout.private.yaml`替换当前清单，仍仅重建execution；不要运行整组up、重启旧撮合或恢复数据库来回退日志代码。
+
+15:04:15–15:09:15 JST完整5分钟复采：25,582条成功、1,503条UNKNOWN，逐条诊断完整；1500条发送尝试后等待回执耗尽本地期限，3条开流失败尚未尝试请求体。没有SDK成功但回执校验失败的UNKNOWN。1273条发起时余量不足100ms，18条余量至少500ms仍失败，不能唯一归到某一上游环节。93个启用WashTrade均有成功输出；部署后参数/开关、原926条历史、schema及其他容器保持。详细口径、限制与验证见[当前进度](PROGRESS.md)。
 
 ## 访问与运行
 
