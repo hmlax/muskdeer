@@ -55,12 +55,14 @@ func (c *Client) WashTrade(ctx context.Context, input *gateway.SyntheticRequest)
 	if err := op.Err(); err != nil {
 		return nil, errors.Join(gateway.ErrNotDispatched, err)
 	}
-	response, err := c.sdk.WashTrade(op, &pb.WashTradeRequest{
+	observed, trace, call := beginWashObservation(op)
+	response, err := c.sdk.WashTrade(observed, &pb.WashTradeRequest{
 		Symbol:   input.Symbol,
 		Side:     side,
 		Price:    input.Price,
 		Quantity: input.Quantity,
 	})
+	finishWashObservation(observed, trace, call, err)
 	if status.Code(err) == codes.InvalidArgument {
 		// Never retry this write. A changed venue rule must be fetched for the next event.
 		c.washMarkets.Delete(input.Symbol)

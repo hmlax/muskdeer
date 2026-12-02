@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"sync/atomic"
+	"time"
 
 	"github.com/hmlax/muskdeer/deer/tracing"
 	"go.opentelemetry.io/otel/propagation"
@@ -19,6 +20,7 @@ type sdkDispatchContextKey struct{}
 type sdkDispatchTrace struct {
 	entered atomic.Bool
 	body    atomic.Bool
+	detail  *sdkDispatchDetail
 }
 
 const (
@@ -36,6 +38,7 @@ func invokeSDKOnce(ctx context.Context, method string, request, reply any, conn 
 	trace, _ := ctx.Value(sdkDispatchContextKey{}).(*sdkDispatchTrace)
 	if trace != nil {
 		trace.entered.Store(true)
+		trace.setPhase(sdkPhaseStreamOpen)
 	}
 	// The SDK's unary interceptor has already appended authentication. NewStream
 	// invokes its stream interceptor, which appends that same authentication;
@@ -61,21 +64,34 @@ func invokeSDKOnce(ctx context.Context, method string, request, reply any, conn 
 		// NewStream cannot send the unary request body. Once SendMsg is
 		// entered, even its error remains ambiguous; never infer no effect.
 		trace.body.Store(true)
+		trace.setPhase(sdkPhaseSend)
+		if trace.detail != nil {
+			started := time.Now()
+			trace.detail.bodyStarted.Store(started.UnixNano())
+			if deadline, ok := ctx.Deadline(); ok {
+				trace.detail.bodyRemaining.Store(int64(deadline.Sub(started)))
+				trace.detail.bodyDeadlineSet.Store(true)
+			}
+		}
 	}
 	if err := stream.SendMsg(request); err != nil && err != io.EOF {
 		return err
 	}
+	trace.setPhase(sdkPhaseCloseSend)
 	if err := stream.CloseSend(); err != nil && err != io.EOF {
 		return err
 	}
+	trace.setPhase(sdkPhaseReceive)
 	if err := stream.RecvMsg(reply); err != nil {
 		return err
 	}
+	trace.setPhase(sdkPhaseTrailers)
 	if err := stream.RecvMsg(reply); err != io.EOF {
 		if err == nil {
 			return status.Error(codes.Internal, messageMultipleReplies)
 		}
 		return err
 	}
+	trace.setPhase(sdkPhaseComplete)
 	return nil
 }

@@ -3,7 +3,6 @@ package venue
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -56,7 +55,8 @@ func (r *Runtime) WashTrade(ctx context.Context, input *pb.WashTradeRequest) (*c
 	if err := r.admitWashFrequency(input, time.Now()); err != nil {
 		return nil, err
 	}
-	response, sendErr := client.WashTrade(op, &gateway.SyntheticRequest{
+	observed, observation := gateway.WithWashObservation(op)
+	response, sendErr := client.WashTrade(observed, &gateway.SyntheticRequest{
 		Symbol:   input.Symbol,
 		Side:     domain.Side(input.Side),
 		Price:    input.Price,
@@ -72,7 +72,8 @@ func (r *Runtime) WashTrade(ctx context.Context, input *pb.WashTradeRequest) (*c
 		return nil, status.Error(codes.FailedPrecondition, native.MessageInvalid)
 	}
 	state := native.SyntheticPublished
-	if sendErr != nil || !validWashReceipt(input, response) {
+	receiptReason := washReceiptReason(input, response)
+	if sendErr != nil || receiptReason != washReceiptOK {
 		state = native.SyntheticUnknown
 	}
 	result := &common.SyntheticTapeResult{
@@ -82,23 +83,15 @@ func (r *Runtime) WashTrade(ctx context.Context, input *pb.WashTradeRequest) (*c
 	if response != nil {
 		result.TradeId, result.Price, result.Quantity, result.TimestampMs = response.TradeID, response.Price, response.Quantity, response.TimestampMS
 	}
-	level := slog.LevelInfo
-	if state == native.SyntheticUnknown {
-		level = slog.LevelWarn
-	}
-	if err := r.logger.LogAttrs(ctx, level, state, slog.String("symbol", input.Symbol), slog.String("price", input.Price), slog.String("quantity", input.Quantity), slog.Bool("minimum_adjusted", target.Quantity != base.Quantity)); err != nil {
+	if err := r.logWashOutcome(ctx, washLogOutcome{
+		input:           input,
+		state:           state,
+		minimumAdjusted: target.Quantity != base.Quantity,
+		failure:         sendErr,
+		receiptReason:   receiptReason,
+		observation:     observation,
+	}); err != nil {
 		return nil, err
 	}
 	return result, nil
-}
-
-func validWashReceipt(input *pb.WashTradeRequest, response *gateway.SyntheticResult) bool {
-	if response.GetTradeID() == "" || response.GetTimestampMS() == 0 {
-		return false
-	}
-	price, e1 := native.Value(response.Price, false, false)
-	quantity, e2 := native.Value(response.Quantity, false, false)
-	expectedPrice, e3 := native.Value(input.Price, false, false)
-	expectedQty, e4 := native.Value(input.Quantity, false, false)
-	return e1 == nil && e2 == nil && e3 == nil && e4 == nil && price.Equal(expectedPrice) && quantity.Equal(expectedQty)
 }

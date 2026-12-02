@@ -24,3 +24,14 @@ market 订阅所选外部行情 → 内存保留最新一条 → strategy 计算
 旧 `synthetic_tape_intents`、参数中的 run_id/maximum_events/maximum_notional、历史摘要和序号原样保留，仅供历史查询/旧回归。当前装配与管理入口不使用其运行门禁；旧 PublishSynthetic 批次 RPC 在当前实例服务拒绝。数据库结构版本仍为5，无迁移、清空、重建或伪造旧终态。
 
 此约定替代旧文档中“当前开发执行必须持久化批次与消耗、按历史恢复”的要求；网格及旧审计回归的合同不变。做市铺单的零订单存储约定见 [DIRECT_MAKER_QUOTES.md](DIRECT_MAKER_QUOTES.md)。
+
+## 2026-12-02 单笔 UNKNOWN 诊断
+
+当前直发链路在原有一条 `SYNTHETIC_PUBLISHED` / `SYNTHETIC_UNKNOWN` 结果日志中附加 `diagnostic_version=1`，不新增成功日志、事件账本、数据库读写或后台队列。实例/修订、源成交事件ID（book模式为源序列）与原请求标识用于逐笔关联。SDK观测属于单次调用，结束后只发布不可变副本。
+
+- `sdk_grpc_code`、`sdk_business_code` 保留SDK包装前的gRPC状态与数值业务码；不打印SDK原始错误消息、认证头或完整回执。
+- `sdk_remaining_ms` 为进入SDK方法时剩余期限，`sdk_send_remaining_ms` 为即将尝试 `SendMsg` 时剩余期限；各自的 `*_deadline_set` 和 `sdk_observed` 标识有无真实观测。两者差值仅描述SDK调用内到发送尝试前的等待，不等于网络单程时间。
+- UNKNOWN另含本地context终态 `sdk_context_code`、SDK开始/请求体尝试时间及最后 `sdk_phase`，可区分本地期限耗尽、上游返回期限错误、开流失败和回执等待。`sdk_body_attempted=true` 仅证明进入发送尝试，不证明服务端已收到或提交；false也不改变原UNKNOWN处理。
+- `receipt_reason` 区分无响应、成交ID/时间缺失、价格/数量非法及价格/数量不匹配；价格数量沿用精确小数数值相等校验。`unknown_reason=sdk_error` 优先表示SDK错误，即使同时没有回执；只有SDK无错而回执不合格才为 `receipt_invalid`。
+
+原已知未派发及最低数量拒绝分支、频率/去重、期限与单次发送保持。UNKNOWN不重发；日志不能确认未知请求最终是否合成成交，也不能单靠客户端超时把原因唯一归到撮合或WAL。
