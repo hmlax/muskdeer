@@ -29,8 +29,9 @@ import (
 )
 
 type washObservation struct {
-	book  *common.VenueBook
-	trade *common.VenueTrade
+	book       *common.VenueBook
+	trade      *common.VenueTrade
+	receivedAt time.Time
 }
 
 func washWorkers(cfg *venueconfig.RuntimeConfig, factory *rpcclient.Factory, logger *logging.Logger) []deer.Worker {
@@ -194,6 +195,7 @@ func receiveWash(ctx context.Context, receive func() (*washObservation, error), 
 			failure <- err
 			return
 		}
+		observation.receivedAt = time.Now()
 		if follow {
 			select {
 			case updates <- observation:

@@ -35,6 +35,7 @@ type washLogOutcome struct {
 	failure         error
 	receiptReason   string
 	observation     *gateway.WashObservation
+	timing          washRuntimeTiming
 }
 
 // One existing outcome event carries diagnostics. It does not log raw SDK
@@ -80,6 +81,7 @@ func (r *Runtime) logWashOutcome(ctx context.Context, outcome washLogOutcome) er
 		slog.String("receipt_reason", outcome.receiptReason),
 		slog.String("unknown_reason", unknown),
 	}
+	attrs = append(attrs, washFlowAttrs(ctx, input, outcome.timing, call.StartedAt)...)
 	level := slog.LevelInfo
 	if outcome.state == native.SyntheticUnknown {
 		level = slog.LevelWarn

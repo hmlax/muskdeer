@@ -201,11 +201,15 @@ func (f *Factory) Health() error {
 
 func (c *connection) Invoke(ctx context.Context, method string, request, reply any, options ...grpc.CallOption) (result error) {
 	f := c.factory
+	timing := startCallTiming(ctx)
 	bounded, end, err := f.begin(ctx)
 	if err != nil {
 		return contextualError(ctx, err)
 	}
 	defer end()
+	if !timing.Started.IsZero() {
+		timing.Admitted = time.Now()
+	}
 	defer func() { result = contextualError(bounded, result) }()
 	id := requestid.FromContext(bounded)
 	md, _ := metadata.FromOutgoingContext(bounded)
@@ -241,7 +245,7 @@ func (c *connection) Invoke(ctx context.Context, method string, request, reply a
 	options = append(options, grpc.MaxRetryRPCBufferSize(0),
 		grpc.MaxCallSendMsgSize(int(f.cfg.MaxRequestBytes)),
 		grpc.MaxCallRecvMsgSize(int(f.cfg.MaxResponseBytes)), grpc.WaitForReady(false))
-	return invokeOnce(bounded, conn, method, request, reply, options...)
+	return invokeOnce(outgoingCallTiming(bounded, timing), conn, method, request, reply, options...)
 }
 
 func invokeOnce(ctx context.Context, conn *grpc.ClientConn, method string, request, reply any, options ...grpc.CallOption) error {

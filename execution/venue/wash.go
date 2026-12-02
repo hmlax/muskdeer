@@ -20,6 +20,7 @@ import (
 // The adapter filters events that do not satisfy current venue market rules.
 // There are deliberately no database, batch, sequence, or receipt operations.
 func (r *Runtime) WashTrade(ctx context.Context, input *pb.WashTradeRequest) (*common.SyntheticTapeResult, error) {
+	timing := washRuntimeTiming{entered: time.Now()}
 	client, err := r.currentWashClient(ctx, input.GetStrategyInstanceId(), input.GetStrategyRevision(), input.GetSymbol())
 	if err != nil {
 		return nil, err
@@ -38,10 +39,12 @@ func (r *Runtime) WashTrade(ctx context.Context, input *pb.WashTradeRequest) (*c
 	}
 	op, cancel := context.WithTimeout(ctx, left)
 	defer cancel()
+	timing.control = time.Now()
 	rules, err := client.WashMarket(op, input.Symbol)
 	if err != nil || rules == nil || !time.Now().Before(rules.ValidUntil) {
 		return nil, status.Error(codes.FailedPrecondition, native.MessageInvalid)
 	}
+	timing.rules = time.Now()
 	target, err := native.WashTargetForMarket(r.cfg.Venue, input, rules.Market)
 	if errors.Is(err, native.ErrWashMinimumAboveLimit) {
 		return nil, status.Error(codes.FailedPrecondition, native.MessageWashMinimumAboveLimit)
@@ -55,6 +58,7 @@ func (r *Runtime) WashTrade(ctx context.Context, input *pb.WashTradeRequest) (*c
 	if err := r.admitWashFrequency(input, time.Now()); err != nil {
 		return nil, err
 	}
+	timing.validated = time.Now()
 	observed, observation := gateway.WithWashObservation(op)
 	response, sendErr := client.WashTrade(observed, &gateway.SyntheticRequest{
 		Symbol:   input.Symbol,
@@ -90,6 +94,7 @@ func (r *Runtime) WashTrade(ctx context.Context, input *pb.WashTradeRequest) (*c
 		failure:         sendErr,
 		receiptReason:   receiptReason,
 		observation:     observation,
+		timing:          timing,
 	}); err != nil {
 		return nil, err
 	}

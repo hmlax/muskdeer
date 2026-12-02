@@ -58,10 +58,15 @@ type poolProbe struct {
 	calls   atomic.Int32
 	wait    atomic.Bool
 	entered chan struct{}
+	timings chan CallTiming
 }
 
 func (p *poolProbe) Check(ctx context.Context, _ *health.HealthCheckRequest) (*health.HealthCheckResponse, error) {
 	p.calls.Add(1)
+	if p.timings != nil {
+		timing, _ := IncomingCallTiming(ctx)
+		p.timings <- timing
+	}
 	if p.wait.Load() {
 		select {
 		case p.entered <- struct{}{}:

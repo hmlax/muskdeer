@@ -11,6 +11,7 @@ import (
 	"github.com/hmlax/muskdeer/deer/trading/domain"
 	values "github.com/hmlax/muskdeer/deer/trading/native"
 	"github.com/hmlax/muskdeer/deer/trading/venueconfig"
+	"github.com/hmlax/muskdeer/deer/trading/washflow"
 )
 
 const washSourceStatsMessage = "WASH_SOURCE_STATS"
@@ -54,6 +55,7 @@ func followWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbo
 // Each source identity is consumed once before calling the SDK. A lost reply
 // never retries it; later events retain their own original freshness deadline.
 func publishWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbol string, observation *washObservation, send func(context.Context, *pb.WashTradeRequest) error, stats *washSourceStats) {
+	dequeued := time.Now()
 	stats.received++
 	trade := observation.trade
 	id, err := values.TradeSequence(trade)
@@ -89,7 +91,11 @@ func publishWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symb
 		return
 	}
 	stats.submitted++
-	err = send(op, input)
+	err = send(washflow.With(op, washflow.Timing{
+		Received: observation.receivedAt,
+		Dequeued: dequeued,
+		Prepared: time.Now(),
+	}), input)
 	switch {
 	case errors.Is(err, domain.ErrBelowMarketMinimum):
 		stats.submitted--
