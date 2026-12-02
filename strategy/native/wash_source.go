@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/hmlax/muskdeer/deer/logging"
@@ -28,18 +29,66 @@ type washSourceStats struct {
 	last      int64
 }
 
+type washSourceJob struct {
+	input  *pb.WashTradeRequest
+	timing washflow.Timing
+}
+
 func followWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbol string, updates <-chan *washObservation, failure <-chan error, send func(context.Context, *pb.WashTradeRequest) error, logger *logging.Logger) error {
+	work, cancel := context.WithCancel(ctx)
+	jobs := make(chan *washSourceJob)
+	completed := make(chan error, values.WashSourceConcurrency)
+	var joined sync.WaitGroup
+	for range values.WashSourceConcurrency {
+		joined.Go(func() {
+			for {
+				select {
+				case <-work.Done():
+					return
+				case job := <-jobs:
+					// At most four results can remain after the coordinator stops.
+					completed <- dispatchWashSource(work, cfg, job, send)
+				}
+			}
+		})
+	}
+	defer func() { cancel(); joined.Wait() }()
 	stats := &washSourceStats{}
+	inflight := 0
+	var sourceErr error
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {
+		if sourceErr != nil && inflight == 0 {
+			return sourceErr
+		}
+		incoming := updates
+		if inflight == values.WashSourceConcurrency || sourceErr != nil {
+			incoming = nil
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case err := <-failure:
-			return err
-		case observation := <-updates:
-			publishWashSource(ctx, cfg, symbol, observation, send, stats)
+			// An input-stream failure stops new admissions but does not cancel
+			// requests already sent. Their original deadlines still bound drain.
+			sourceErr = err
+			failure = nil
+		case err := <-completed:
+			inflight--
+			recordWashSourceResult(stats, err)
+		case observation := <-incoming:
+			job := prepareWashSource(ctx, cfg, symbol, observation, stats)
+			if job == nil {
+				continue
+			}
+			select {
+			case jobs <- job:
+				inflight++
+				stats.submitted++
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		case <-ticker.C:
 			if err := logger.LogAttrs(ctx, slog.LevelInfo, washSourceStatsMessage,
 				slog.String("symbol", symbol), slog.Int64("received", stats.received),
@@ -55,21 +104,32 @@ func followWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbo
 // Each source identity is consumed once before calling the SDK. A lost reply
 // never retries it; later events retain their own original freshness deadline.
 func publishWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbol string, observation *washObservation, send func(context.Context, *pb.WashTradeRequest) error, stats *washSourceStats) {
+	job := prepareWashSource(ctx, cfg, symbol, observation, stats)
+	if job == nil {
+		return
+	}
+	stats.submitted++
+	recordWashSourceResult(stats, dispatchWashSource(ctx, cfg, job, send))
+}
+
+// Only the coordinator mutates source counters and the high-water identity.
+// Validation and initial calculation stay in source order, before dispatch.
+func prepareWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbol string, observation *washObservation, stats *washSourceStats) *washSourceJob {
 	dequeued := time.Now()
 	stats.received++
 	trade := observation.trade
 	id, err := values.TradeSequence(trade)
 	if err != nil {
 		stats.invalid++
-		return
+		return nil
 	}
 	if id <= stats.last {
 		stats.duplicate++
-		return
+		return nil
 	}
 	if values.ValidateTrade(trade, symbol, time.Now()) != nil || trade.GetPublisher().GetAccountId() != values.TradeKey(symbol) {
 		stats.invalid++
-		return
+		return nil
 	}
 	stats.last = id
 	input := &pb.WashTradeRequest{
@@ -81,21 +141,37 @@ func publishWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symb
 	target, err := values.WashTarget(cfg.Venue, input)
 	if err != nil {
 		stats.tooSmall++
-		return
+		return nil
 	}
 	input.Side, input.Price, input.Quantity = target.Side, target.Price, target.Quantity
-	op, cancel := context.WithTimeout(ctx, min(cfg.OperationTimeout, time.Until(time.UnixMilli(trade.ValidUntilMs))))
-	defer cancel()
-	if op.Err() != nil {
+	if ctx.Err() != nil || time.Now().UnixMilli() >= trade.ValidUntilMs {
 		stats.invalid++
-		return
+		return nil
 	}
-	stats.submitted++
-	err = send(washflow.With(op, washflow.Timing{
-		Received: observation.receivedAt,
-		Dequeued: dequeued,
-		Prepared: time.Now(),
-	}), input)
+	return &washSourceJob{
+		input: input,
+		timing: washflow.Timing{
+			Received: observation.receivedAt,
+			Dequeued: dequeued,
+			Prepared: time.Now(),
+		},
+	}
+}
+
+func dispatchWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, job *washSourceJob, send func(context.Context, *pb.WashTradeRequest) error) error {
+	deadline := job.timing.Prepared.Add(cfg.OperationTimeout)
+	if sourceDeadline := time.UnixMilli(job.input.GetTrade().ValidUntilMs); sourceDeadline.Before(deadline) {
+		deadline = sourceDeadline
+	}
+	op, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	if err := op.Err(); err != nil {
+		return err
+	}
+	return send(washflow.With(op, job.timing), job.input)
+}
+
+func recordWashSourceResult(stats *washSourceStats, err error) {
 	switch {
 	case errors.Is(err, domain.ErrBelowMarketMinimum):
 		stats.submitted--

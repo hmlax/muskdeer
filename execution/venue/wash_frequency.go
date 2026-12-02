@@ -15,15 +15,10 @@ func (r *Runtime) admitWashFrequency(input *pb.WashTradeRequest, now time.Time) 
 		if err != nil {
 			return status.Error(codes.InvalidArgument, native.MessageInvalid)
 		}
-		for {
-			previous := r.washSource.Load()
-			if id <= previous {
-				return status.Error(codes.AlreadyExists, native.MessageInvalid)
-			}
-			if r.washSource.CompareAndSwap(previous, id) {
-				return nil
-			}
+		if !r.washSource.admit(id) {
+			return status.Error(codes.AlreadyExists, native.MessageInvalid)
 		}
+		return nil
 	}
 	previous := r.washNext.Load()
 	if now.UnixMilli() < previous || !r.washNext.CompareAndSwap(previous, now.Add(r.cfg.Venue.SyntheticTape.Interval.AsDuration()).UnixMilli()) {

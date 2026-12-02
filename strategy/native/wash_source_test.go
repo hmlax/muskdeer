@@ -120,15 +120,18 @@ func TestSourceWashSendsEachEligibleEventWithoutTimerOrUnknownReplay(t *testing.
 		if len(sent) != 4 {
 			t.Fatalf("burst coalesced, stale event sent, or UNKNOWN replayed: %d requests", len(sent))
 		}
-		for _, id := range []string{"40", "41", "42", "44"} {
+		seen := make(map[string]bool)
+		for range 4 {
 			request := <-sent
+			id := request.GetTrade().EventId
 			quantity := "0.008"
 			if id == "41" {
 				quantity = "0.001"
 			}
-			if request.GetTrade().EventId != id || request.Price != "100.5" || request.Quantity != quantity || request.Side != string(domain.SideSell) {
-				t.Fatalf("source order or decimal calculation changed: %v", request)
+			if seen[id] || (id != "40" && id != "41" && id != "42" && id != "44") || request.Price != "100.5" || request.Quantity != quantity || request.Side != string(domain.SideSell) {
+				t.Fatalf("source identity or decimal calculation changed: %v", request)
 			}
+			seen[id] = true
 		}
 		market.incoming <- proto.CloneOf(sourceWashTrade("40"))
 		time.Sleep(200 * time.Millisecond)

@@ -9,6 +9,14 @@ import (
 // backlog. It bounds pending observations, never instance count or send rate.
 const WashSourceQueueCapacity = 64
 
+// WashSourceConcurrency bounds outstanding current source publications per
+// instance. Shared RPC admission remains the process-wide downstream bound.
+const WashSourceConcurrency = 4
+
+// WashSourceReplayWindow retains at least the local queue and in-flight cohort.
+// Retired source identities remain fenced by a monotonically increasing floor.
+const WashSourceReplayWindow = WashSourceQueueCapacity + WashSourceConcurrency
+
 // WashFollowsSource selects the explicit zero-interval development trade mode.
 func WashFollowsSource(policy *common.VenuePolicy) bool {
 	tape := policy.GetSyntheticTape()

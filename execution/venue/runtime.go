@@ -36,7 +36,7 @@ type Runtime struct {
 	catalog     *makerCatalog
 	washControl atomic.Pointer[washControl]
 	washNext    atomic.Int64
-	washSource  atomic.Int64
+	washSource  washSourceWindow
 	executionvenuev1.UnimplementedExecutionServer
 	db                 *gorm.DB
 	owner              string

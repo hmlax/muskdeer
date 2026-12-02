@@ -110,9 +110,9 @@ func TestSourceWashRejectsDuplicateUnknownWithoutInterval(t *testing.T) {
 		if err != nil || response.GetState() != native.SyntheticPublished || client.calls != 2 {
 			t.Fatalf("new source artificially throttled: %v %v", response, err)
 		}
-		input.GetTrade().EventId = "39"
+		input.GetTrade().EventId = "40"
 		if _, err := runtime.WashTrade(ctx, input); status.Code(err) != codes.AlreadyExists || client.calls != 2 {
-			t.Fatalf("reversed source reached SDK: %v", err)
+			t.Fatalf("older UNKNOWN source reached SDK: %v", err)
 		}
 		client.failure, client.filtered = false, true
 		skipped := proto.CloneOf(next)
@@ -132,6 +132,20 @@ func TestSourceWashRejectsDuplicateUnknownWithoutInterval(t *testing.T) {
 		}
 
 		checkMinimumTargetAndMarketRPC(ctx, t, runtime, client, fresh)
+		reordered := proto.CloneOf(fresh)
+		reordered.GetTrade().EventId = "39"
+		reordered.Quantity = "0.01"
+		if result, err := runtime.WashTrade(ctx, reordered); err != nil || result.GetState() != native.SyntheticPublished || client.calls != 6 {
+			t.Fatalf("unseen fresh pipeline event was rejected: %v %v", result, err)
+		}
+		if _, err := runtime.WashTrade(ctx, reordered); status.Code(err) != codes.AlreadyExists || client.calls != 6 {
+			t.Fatal("reordered event was replayed")
+		}
+		reordered.GetTrade().EventId = "38"
+		reordered.GetTrade().ValidUntilMs = time.Now().Add(-time.Millisecond).UnixMilli()
+		if _, err := runtime.WashTrade(ctx, reordered); status.Code(err) != codes.InvalidArgument || client.calls != 6 {
+			t.Fatal("expired unseen source bypassed freshness")
+		}
 	})
 }
 
