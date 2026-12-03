@@ -12,6 +12,14 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-03 交叉下限5档与整梯补单；上游订单服务中断
+
+execution更新为`muskdeer-execution:floor5-20261203-c687a0791768-wip-c0814f0c8bb9`，其余服务不变。代码提交`c687a0791768`，主目录实际源码摘要`c0814f0c8bb9`（同上口径）。归档两端sha256一致（`1831cced…`），修订标签与架构核对一致；Compose仅execution三行变化，其余容器ID未变。不运行迁移，参数/启停/历史不变。私有备份与日志位于`.deploy/floor5-20261203`（`compose-before.private.yaml`为先铺新梯版本），BTC采样为`.deploy/gap-20261203/btcf5{pre,a,b,c,d}-*`。
+
+时间线（UTC）：07:03:18发布后execution启动约2秒即因上游连接检查失败退出并循环重启；07:03:57误判为新代码问题回退到先铺新梯镜像，同样循环重启；探针直连上游订单服务报`DeadlineExceeded ... waiting for connections to become ready`，上游TCP端口可连但gRPC不可用，判定为上游（192.168.100.73）中断。07:05:11重新应用本版本，由`unless-stopped`重启策略等待；约07:35上游恢复，execution于07:35:42启动并healthy，期间共38次重启，dw做市与WashTrade约32分钟无发单。
+
+恢复后BTC采样（各约35秒120次）：一侧为空0%、少于5档0–1.7%；价差超过20跳的比例42%/45%（发布前36%），P90 318/190跳（发布前336）。上游恢复后仍明显劣化（失败约9.6/秒、每40秒约60次Unavailable，下单约390–435/秒，中断前为2.8/秒和614–630/秒），无法判断本版本对价差的独立效果。宽价差采样中37–42/43–54笔仍有自有单相对源交叉：正常退旧路径对不安全单已立即撤出，剩余主要是每轮1秒以上周期慢于BTC约100毫秒的移动、以及上游撤单超时/UNKNOWN使交叉单滞留。
+
 ## 2026-12-03 先铺新梯再撤旧
 
 execution更新为`muskdeer-execution:place-first-20261203-e96efdbb2cfd-wip-38b644131c8f`，其余服务不变。代码提交`e96efdbb2cfd`，主目录实际源码摘要`38b644131c8f`（同上口径）。归档两端sha256一致（`8a0b6f0b…`），修订标签与架构核对一致；Compose仅execution三行变化，按`--no-deps --no-build --pull never`于2026-12-03T06:36:52Z重建并healthy，其余容器ID未变。不运行迁移，参数/启停/历史不变。私有备份与日志位于`.deploy/place-first-20261203`，BTC盘口采样为`.deploy/gap-20261203/btc{empty1,pre2,pf1,pf2}-*`；回退把execution三行换回该目录`compose-before.private.yaml`的值（128发送位版本）后同法重建。
