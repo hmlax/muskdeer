@@ -12,6 +12,12 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-03 共享发送位128
+
+execution更新为`muskdeer-execution:send128-20261203-ce811df897e9-wip-d27ccaa92545`，其余服务不变。代码提交`ce811df897e9`，主目录实际源码摘要`d27ccaa92545`（同上口径）。归档两端sha256一致（`fae9856a…`），修订标签与架构核对一致；Compose仅execution三行变化，按`--no-deps --no-build --pull never`于2026-12-03T04:51:22Z重建并healthy，其余容器ID未变。不运行迁移，参数/启停/历史不变。私有备份与采样位于`.deploy/send128-20261203`；回退把execution三行换回该目录`compose-before.private.yaml`的值（即交叉单受控撤出版本）后同法重建。
+
+120秒对比（发布前/发布后两次）：补单等待发送位超期610→116/140，补单16978→20455/21582；但上游侧变差：撤单OUTCOME_UNKNOWN 133→195/261，账户观察DeadlineExceeded 88→93/257，撤单DeadlineExceeded 0→103/128，WashTrade UNKNOWN 354→627/1211（约2.4%→5.0%/7.6%），完整RUNNING轮次2047→843/651；失败原因合计1230→836/1291。执行侧CPU约143%。等待从进程内发送位转移到上游订单服务/网关，第二窗口持续恶化，上游实际并发容量未随之提高。
+
 ## 2026-12-03 整梯替换交叉单受控撤出
 
 execution更新为`muskdeer-execution:cross-cancel-20261203-f7de59890806-wip-23a89d3082f9`，其余服务不变。代码提交`f7de59890806`，从主工作目录构建，实际源码摘要`23a89d3082f9`（同上口径，含原未提交修改）。归档两端sha256一致（`644b4f28…`），载入后修订标签与架构核对一致；Compose仅execution的image、VERSION、BUILD三行变化，按`--no-deps --no-build --pull never`于2026-12-03T04:37:46Z重建并healthy，其余容器ID核对未变。不运行迁移，参数/启停/历史不变。私有备份与采样位于`.deploy/cross-cancel-20261203`（`compose-before.private.yaml`、容器清单、`pre.log`/`post.log`/`post2.log`）；回退仅把execution三行换回该备份原值后同法重建。
