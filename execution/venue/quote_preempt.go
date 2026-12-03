@@ -129,14 +129,23 @@ func (r *Runtime) deferredRetirements(cycle *quoteCycle, deferral *quoteDeferral
 	return mergeRetirements(kept, limitCrossingRetirements(cycle, kept, deferral.unsafe, done, next), done), nil
 }
 
+// minimumCrossingDepth is the own-order floor a side keeps while crossing
+// orders retire. A full floor of the target levels held crossing orders until
+// a whole new ladder was visible, blocking the opposite side's new prices
+// behind the self-crossing check and widening the spread.
+const minimumCrossingDepth = 5
+
 // limitCrossingRetirements selects crossing orders to cancel now, deepest
-// crossing first, while each side keeps at least the newer target's level
-// count of own orders. The rest stay until the next round has placed the new
-// ladder (fill before drain); placement still refuses any self-crossing level.
+// crossing first, while each side keeps min(newer target levels, 5) own
+// orders. The rest stay until replacements are visible (fill before drain);
+// placement still refuses any self-crossing level.
 func limitCrossingRetirements(cycle *quoteCycle, orders, unsafe []*common.VenueOrder, done map[string]bool, next map[string]*SubmitRequest) []*common.VenueOrder {
 	levels := make(map[domain.Side]int)
 	for _, request := range next {
 		levels[request.Side]++
+	}
+	for side, count := range levels {
+		levels[side] = min(count, minimumCrossingDepth)
 	}
 	prefix := native.InstanceClientPrefix(cycle.profile)
 	remaining := make(map[domain.Side]int)

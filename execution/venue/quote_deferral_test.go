@@ -90,8 +90,8 @@ func TestMergeRetirementsAddsUnsafeOnceAndSkipsDone(t *testing.T) {
 }
 
 // A price move past the whole ladder must not drain a side: crossing orders
-// retire only down to the newer target's depth, deepest crossing first; the
-// next round places the new ladder before the rest drain.
+// retire, deepest crossing first, down to a small visible floor so the other
+// side is unblocked quickly while this side never empties.
 func TestDeferredCrossingRetirementKeepsNewerTargetDepth(t *testing.T) {
 	t.Parallel()
 	cycle := fullQuoteTouchCycle(20)
@@ -119,18 +119,23 @@ func TestDeferredCrossingRetirementKeepsNewerTargetDepth(t *testing.T) {
 		next["SELL/"+ask.String()] = &SubmitRequest{Side: domain.SideSell, Price: ask}
 	}
 	got := limitCrossingRetirements(cycle, nil, unsafe, nil, next)
-	if len(got) != 16 {
-		t.Fatalf("retired %d of 36 crossing bids, want 16 so 20 levels stay visible", len(got))
+	if len(got) != 31 {
+		t.Fatalf("retired %d of 36 crossing bids, want 31 so 5 levels stay visible", len(got))
 	}
 	for _, order := range got {
-		if decimal.RequireFromString(order.Price).LessThan(decimal.RequireFromString("201.6")) {
+		if decimal.RequireFromString(order.Price).LessThan(decimal.RequireFromString("200.5")) {
 			t.Fatalf("retired %s before deeper crossing bids", order.Price)
 		}
 	}
 	// Orders already selected or attempted count against the same floor.
 	done := map[string]bool{"bid35": true, "bid34": true}
-	if got := limitCrossingRetirements(cycle, nil, unsafe, done, next); len(got) != 14 {
-		t.Fatalf("retired %d with 2 already cancelling, want 14", len(got))
+	if got := limitCrossingRetirements(cycle, nil, unsafe, done, next); len(got) != 29 {
+		t.Fatalf("retired %d with 2 already cancelling, want 29", len(got))
+	}
+	// A newer target with fewer levels than the floor keeps only its depth.
+	shallow := map[string]*SubmitRequest{"BUY/150": {Side: domain.SideBuy, Price: decimal.NewFromInt(150)}, "BUY/149": {Side: domain.SideBuy, Price: decimal.NewFromInt(149)}}
+	if got := limitCrossingRetirements(cycle, nil, unsafe, nil, shallow); len(got) != 34 {
+		t.Fatalf("retired %d with a 2-level newer target, want 34", len(got))
 	}
 	// A side the newer target removes may drain completely.
 	for key := range next {

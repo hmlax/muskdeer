@@ -141,7 +141,13 @@ func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) e
 			// Finish observation/retirement for this joined wave, then let the
 			// same writer take the newest target instead of sending old depth.
 			cycle.retained.pending = true
-			break
+			if !cycle.fullReplacement {
+				break
+			}
+			// A full replacement keeps sending this round's ladder: on a fast
+			// source one wave per round left crossing old orders blocking the
+			// opposite side for several rounds. Freshness and self-crossing
+			// checks above still bound every remaining wave.
 		}
 	}
 	return nil

@@ -1,5 +1,11 @@
 # 当前进度
 
+## 2026-12-03 交叉下限5档与整梯补单（BTC价差过大）：源码验证
+
+- 先铺新梯后BTC价差36%采样超过20跳（P90 336跳）：交叉旧单保留到20个新档可见，补单每轮源价移动后只发一个子波，对侧新价被自成交检查阻塞3–4轮。用户选择下限5档+整梯补单。execution/venue：minimumCrossingDepth=5，交叉单每侧保留min(更新目标档数,5)；fillDirectQuoteDepth在整梯替换轮次源价移动后继续发送整套梯子，非整梯轮次仍首波让位。
+- 测试：交叉撤出单元测试改为保留5档（36撤31、撤中计入29、2档目标撤34）；新增集成测试TestMakerFullReplacementSendsWholeLadderAfterPriceMove（移除改动时calls=8失败，改动后16笔全发且新目标保持挂起），原非整梯首波让位测试不变。
+- 验证：go test -race ./execution/... 通过；execution/venue完整集成（-race）通过；make contract-check通过，make lint 0新增。
+
 ## 2026-12-03 dw 先铺新梯再撤旧发布与复测
 
 - 仅替换dw execution为e96efdb镜像（源码摘要38b644131c8f），healthy；细节见docs/DW_DEPLOYMENT.md。
