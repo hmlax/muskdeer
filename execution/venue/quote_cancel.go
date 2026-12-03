@@ -15,19 +15,32 @@ func (r *Runtime) cancelQuoteRetirements(ctx context.Context, cycle *quoteCycle,
 	if !r.directMaker() {
 		return r.cancelOrders(ctx, cycle.lease, cycle.profile, orders, cycle.result)
 	}
-	for cursor := 0; cursor < len(orders); cursor += maximumQuoteWave {
+	done := make(map[string]bool, len(orders))
+	for remaining := orders; len(remaining) > 0; {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		deferRetirement, err := r.deferQuoteRetirement(cycle)
+		deferral, err := r.quoteRetirementDeferral(cycle)
 		if err != nil {
 			return err
 		}
-		if deferRetirement {
+		if deferral != nil {
 			cycle.retained.pending = true
-			return nil
+			if !cycle.fullReplacement {
+				return nil
+			}
+			// The source moved between waves: re-filter what is left against
+			// the newest target and add orders that would now cross it.
+			if remaining, err = r.deferredRetirements(cycle, deferral, remaining, done); err != nil || len(remaining) == 0 {
+				return err
+			}
 		}
-		if err := r.cancelQuoteWave(ctx, cycle.lease, cycle.profile, orders[cursor:min(cursor+maximumQuoteWave, len(orders))], cycle.result); err != nil {
+		batch := remaining[:min(maximumQuoteWave, len(remaining))]
+		remaining = remaining[len(batch):]
+		for _, order := range batch {
+			done[order.OrderId] = true
+		}
+		if err := r.cancelQuoteWave(ctx, cycle.lease, cycle.profile, batch, cycle.result); err != nil {
 			return err
 		}
 	}

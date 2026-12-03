@@ -1,5 +1,11 @@
 # 当前进度
 
+## 2026-12-03 整梯替换价格移动时受控撤出交叉单：源码验证
+
+- 用户同意继续减少整梯替换后的轮次中止。execution/venue：新增quoteRetirementDeferral，只读取一次更新目标并在整梯替换轮次返回相对它会交叉的自有单（排除撤单中），不再以native.ErrInvalid令退旧步骤进入保护；finishQuoteDepth与cancelQuoteRetirements据此撤出交叉单及不在更新目标内的过时旧档，子波间源价再变时重新过滤，已尝试的单不重复撤。修复原推迟分支在撤单循环首个子波前直接返回导致过时旧档实际不撤的问题，移除可能与推迟检查读到不同目标的newerMakerWanted。快照过期与非整梯轮次保持原保护。
+- 新增单元测试：整梯推迟返回5笔交叉买单且排除撤单中、非整梯仍报错、快照过期仍报错、合并去重与跳过已尝试。
+- 验证：go test -race ./execution/... 通过；execution/venue完整集成（-race）通过；make contract-check通过，make lint 0新增（988既有基线）。
+
 ## 2026-12-03 铺单整梯替换与128准备名额：源码验证
 
 - 用户要求拿掉每轮只能换2–4笔的规则，并把16个准备名额调到128。execution/venue：直发market_maker轮次标记fullReplacement，每侧容量为档数+max(过桥位,档数)，超出基础容量的补单遇预算拒绝时本轮安静挂起；替换比例视为1，有过桥位时仍保持每侧不少于目标档数的深度下限；满档腾位撤到只剩最后稳定挂单；价格移动推迟退旧时改为撤出不在更新目标内的旧档；maximumConcurrentQuotePreparations=128。替换比例按轮次模式取值，手工构造的非整梯轮次保持配置值。

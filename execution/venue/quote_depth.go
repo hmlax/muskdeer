@@ -89,23 +89,21 @@ func (r *Runtime) finishQuoteDepth(ctx context.Context, cycle *quoteCycle, wante
 		}
 	}
 	var selected []*common.VenueOrder
-	deferRetirement, err := r.deferQuoteRetirement(cycle)
+	deferral, err := r.quoteRetirementDeferral(cycle)
 	if err != nil {
 		return nil, err
 	}
-	if deferRetirement {
+	if deferral != nil {
 		// A newer accepted price invalidates this old retirement set. Hand
 		// back to the same writer's pending intent; it observes and checks
 		// funds/source again before sending anything for that new target.
 		cycle.retained.pending = true
 		if cycle.fullReplacement {
-			// Keep levels the newer target wants; retire the rest now instead
-			// of letting every source move postpone all retirement.
-			next, err := r.newerMakerWanted(cycle)
-			if err != nil {
+			// Keep levels the newer target wants; retire the rest and every
+			// order crossing it now instead of failing into protection.
+			if selected, err = r.deferredRetirements(cycle, deferral, depthRetirements(cycle, wanted, r.cycleReplacementFraction(cycle)), nil); err != nil {
 				return nil, err
 			}
-			selected = retirementsOutside(depthRetirements(cycle, wanted, r.cycleReplacementFraction(cycle)), next)
 		}
 	} else {
 		selected = depthRetirements(cycle, wanted, r.cycleReplacementFraction(cycle))
@@ -123,14 +121,6 @@ func (r *Runtime) finishQuoteDepth(ctx context.Context, cycle *quoteCycle, wante
 		return nil, err
 	}
 	return cycle.result, nil
-}
-
-func (r *Runtime) newerMakerWanted(cycle *quoteCycle) (map[string]*SubmitRequest, error) {
-	next := r.newerMakerIntent(cycle.plan)
-	if next == nil {
-		return nil, native.ErrInvalid
-	}
-	return r.targets(cycle.profile, next)
 }
 
 // retirementsOutside drops retirements whose price level the newer target wants.
