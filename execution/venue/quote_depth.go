@@ -76,7 +76,7 @@ func (r *Runtime) finishQuoteDepth(ctx context.Context, cycle *quoteCycle, wante
 		}
 		cycle.snapshot, cycle.admitted = snapshot, nil
 		cycle.cancelling = r.pendingQuoteCancellations(snapshot)
-		retained, err := retainQuoteOrders(cycle.profile, quoteRetentionSnapshot(snapshot, cycle.cancelling), wanted, true, r.cfg.ReplacementFraction)
+		retained, err := retainQuoteOrders(cycle.profile, quoteRetentionSnapshot(snapshot, cycle.cancelling), wanted, true, r.cycleReplacementFraction(cycle))
 		if err != nil {
 			return nil, err
 		}
@@ -98,8 +98,17 @@ func (r *Runtime) finishQuoteDepth(ctx context.Context, cycle *quoteCycle, wante
 		// back to the same writer's pending intent; it observes and checks
 		// funds/source again before sending anything for that new target.
 		cycle.retained.pending = true
+		if cycle.fullReplacement {
+			// Keep levels the newer target wants; retire the rest now instead
+			// of letting every source move postpone all retirement.
+			next, err := r.newerMakerWanted(cycle)
+			if err != nil {
+				return nil, err
+			}
+			selected = retirementsOutside(depthRetirements(cycle, wanted, r.cycleReplacementFraction(cycle)), next)
+		}
 	} else {
-		selected = depthRetirements(cycle, wanted, r.cfg.ReplacementFraction)
+		selected = depthRetirements(cycle, wanted, r.cycleReplacementFraction(cycle))
 	}
 	if err := r.warnQuoteDrain(ctx, cycle, selected); err != nil {
 		return nil, err
@@ -114,6 +123,30 @@ func (r *Runtime) finishQuoteDepth(ctx context.Context, cycle *quoteCycle, wante
 		return nil, err
 	}
 	return cycle.result, nil
+}
+
+func (r *Runtime) newerMakerWanted(cycle *quoteCycle) (map[string]*SubmitRequest, error) {
+	next := r.newerMakerIntent(cycle.plan)
+	if next == nil {
+		return nil, native.ErrInvalid
+	}
+	return r.targets(cycle.profile, next)
+}
+
+// retirementsOutside drops retirements whose price level the newer target wants.
+func retirementsOutside(orders []*common.VenueOrder, next map[string]*SubmitRequest) []*common.VenueOrder {
+	if len(next) == 0 {
+		return orders
+	}
+	kept := make([]*common.VenueOrder, 0, len(orders))
+	for _, order := range orders {
+		key, _, err := orderKey(order)
+		if err == nil && next[key] != nil {
+			continue
+		}
+		kept = append(kept, order)
+	}
+	return kept
 }
 
 // Schedule against the worst case in which every selected cancellation succeeds.
@@ -146,7 +179,7 @@ func depthRetirements(cycle *quoteCycle, wanted map[string]*SubmitRequest, repla
 		}
 		side := domain.Side(order.Side)
 		floor := levels[side]
-		if cycle.bridgeSlots == 0 {
+		if cycle.bridgeSlots == 0 && !cycle.fullReplacement {
 			floor = max(1, floor-max(1, int(decimal.NewFromInt(int64(floor)).Mul(replacement).Ceil().IntPart())))
 		}
 		_, safe := bridgePrice(order, best, limit)

@@ -21,14 +21,17 @@ type quoteCycle struct {
 	profile     *commonv1.VenueProfilePolicy
 	plan        *executionvenuev1.QuotePlan
 	bridgeSlots uint32
-	lease       domain.LeaseToken
-	authority   LiveAuthority
-	targets     []*commonv1.VenueTarget
-	snapshot    *commonv1.VenueSnapshot
-	cancelling  map[string]bool
-	retained    *quoteRetention
-	result      *executionvenuev1.QuoteResult
-	admitted    []*commonv1.VenueTarget
+	// fullReplacement lets the direct maker place a whole moved ladder
+	// before draining the old one and retire every obsolete level per round.
+	fullReplacement bool
+	lease           domain.LeaseToken
+	authority       LiveAuthority
+	targets         []*commonv1.VenueTarget
+	snapshot        *commonv1.VenueSnapshot
+	cancelling      map[string]bool
+	retained        *quoteRetention
+	result          *executionvenuev1.QuoteResult
+	admitted        []*commonv1.VenueTarget
 	// budget is the account policy read by this round while its writer holds
 	// the fund gate. Policy updates and account disabling take the same gate,
 	// so it is the current policy for every send of this round.

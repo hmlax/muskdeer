@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"google.golang.org/protobuf/proto"
 
 	common "github.com/hmlax/muskdeer/deer/pb/common/v1"
@@ -17,6 +18,27 @@ import (
 
 func (r *Runtime) directMaker() bool {
 	return r.cfg.InstanceID > 0 && r.cfg.Template == domain.StrategyTemplateMarketMaker
+}
+
+// fullReplacementFraction retires every safe obsolete level per round; the
+// depth floor still keeps the configured levels visible until replaced.
+var fullReplacementFraction = decimal.NewFromInt(1)
+
+func (r *Runtime) quoteReplacementFraction() decimal.Decimal {
+	return r.replacementFraction(r.directMaker())
+}
+
+// cycleReplacementFraction follows the round's own mode, so a cycle built
+// without full replacement keeps the configured rolling fraction.
+func (r *Runtime) cycleReplacementFraction(cycle *quoteCycle) decimal.Decimal {
+	return r.replacementFraction(cycle.fullReplacement)
+}
+
+func (r *Runtime) replacementFraction(full bool) decimal.Decimal {
+	if full {
+		return fullReplacementFraction
+	}
+	return r.cfg.ReplacementFraction
 }
 
 func (r *Runtime) quoteCutover(configured bool) bool {

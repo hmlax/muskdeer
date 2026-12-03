@@ -18,7 +18,7 @@ import (
 const (
 	maximumQuoteWave                   = 8
 	maximumConcurrentQuoteSends        = 64
-	maximumConcurrentQuotePreparations = 16
+	maximumConcurrentQuotePreparations = 128
 	maximumOptionalQuoteSends          = 4
 )
 
@@ -112,7 +112,19 @@ func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) e
 				cursor = len(cycle.targets)
 				break
 			}
+			extra := cycle.extraPlacement(target)
 			request, err := r.prepareDirectQuote(ctx, cycle, target)
+			if err != nil && extra && errors.Is(err, ErrRiskLimit) && len(requests) > 0 {
+				// Extra replacement capacity is opportunistic: send what fits
+				// and let retirement free budget for the rest next round.
+				cycle.retained.pending = true
+				cursor = len(cycle.targets)
+				break
+			}
+			if err != nil && extra && errors.Is(err, ErrRiskLimit) {
+				cycle.retained.pending = true
+				return nil
+			}
 			if err != nil {
 				cycle.admitted = cycle.admitted[:reserved]
 				return err

@@ -1,5 +1,12 @@
 # 当前进度
 
+## 2026-12-03 铺单整梯替换与128准备名额：源码验证
+
+- 用户要求拿掉每轮只能换2–4笔的规则，并把16个准备名额调到128。execution/venue：直发market_maker轮次标记fullReplacement，每侧容量为档数+max(过桥位,档数)，超出基础容量的补单遇预算拒绝时本轮安静挂起；替换比例视为1，有过桥位时仍保持每侧不少于目标档数的深度下限；满档腾位撤到只剩最后稳定挂单；价格移动推迟退旧时改为撤出不在更新目标内的旧档；maximumConcurrentQuotePreparations=128。替换比例按轮次模式取值，手工构造的非整梯轮次保持配置值。
+- 新增单元测试（整梯容量、可见后全退、腾位全退、推迟时保留更新目标档、128名额）及集成测试（额外补单预算拒绝不失败/基础容量拒绝仍报错），quote_room_test的满档不安全期望由2改为20。
+- 验证：go test -race ./execution/... ./strategy/... 通过；execution/venue完整集成（-race）两次通过。另两次失败于既有TestCurrentStateQuotesWithoutHistoricalProofAndKeepsUnknownAudit：一次为改动初版直发模式下手工轮次混用比例1，已改为按轮次模式取值修复；另一次为单个源帧有效期在负载下耗尽导致的lease authority is no longer current，未修改代码的基线副本以相同测试相同错误复现（单测10次两版均10/10通过），属既有时序敏感，不放宽断言。make contract-check通过，make lint 0新增（988既有基线）。
+- 部署与复测见下一条。
+
 ## 2026-12-03 dw 盘口断档只读定位
 
 - 用户反馈盘口经常断档。只读采样，不改参数、启停、镜像、撮合/WAL。01:49 UTC起约50秒用既有只读探针轮询BTC/ETH/HYPE各80次（SDK挂单/源GetBook/撮合行情GetOrderBook），错误0；原始记录私有保存。

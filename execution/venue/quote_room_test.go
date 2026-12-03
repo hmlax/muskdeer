@@ -24,7 +24,8 @@ func TestQuoteRoomOnlyRetiresOwnUnsafeOrdersAtCapacity(t *testing.T) {
 			want := 0
 			switch kind {
 			case "full_unsafe":
-				want = 2
+				// Every unsafe own order retires except the last stable quote.
+				want = 20
 			case "bridge_free":
 				cycle.snapshot.Orders = cycle.snapshot.Orders[:40]
 			case "safe":

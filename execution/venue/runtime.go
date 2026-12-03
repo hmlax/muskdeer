@@ -386,7 +386,7 @@ func (r *Runtime) reconcile(ctx context.Context, profile *commonv1.VenueProfileP
 		return nil, quoteFailed(quoteStepTargets, err)
 	}
 	cancelling := r.pendingQuoteCancellations(snapshot)
-	retained, err := retainQuoteOrders(profile, quoteRetentionSnapshot(snapshot, cancelling), wanted, cutover, r.cfg.ReplacementFraction)
+	retained, err := retainQuoteOrders(profile, quoteRetentionSnapshot(snapshot, cancelling), wanted, cutover, r.quoteReplacementFraction())
 	if err != nil {
 		return nil, err
 	}
@@ -399,6 +399,8 @@ func (r *Runtime) reconcile(ctx context.Context, profile *commonv1.VenueProfileP
 		plan:        plan,
 		bridgeSlots: r.cfg.BridgeSlots,
 		lease:       lease,
+		// The direct maker replaces its whole ladder per round.
+		fullReplacement: r.directMaker(),
 		authority: LiveAuthority{
 			Strategy:   plan.Strategy,
 			Book:       book,

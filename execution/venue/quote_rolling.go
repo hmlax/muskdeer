@@ -259,11 +259,11 @@ func (cycle *quoteCycle) canPlace(target *commonv1.VenueTarget) bool {
 	if err != nil || side != domain.SideBuy && side != domain.SideSell {
 		return false
 	}
-	capacity := int(cycle.bridgeSlots)
-	for _, proposal := range cycle.targets {
-		if proposal.Side == target.Side {
-			capacity++
-		}
+	levels, base := cycle.quoteSideCapacity(side)
+	capacity := base
+	if cycle.fullReplacement {
+		// A whole moved ladder may be placed before the old one drains.
+		capacity = levels + max(int(cycle.bridgeSlots), levels)
 	}
 	active := 0
 	for _, order := range cycle.snapshot.Orders {
@@ -286,6 +286,37 @@ func (cycle *quoteCycle) canPlace(target *commonv1.VenueTarget) bool {
 		}
 	}
 	return active < capacity
+}
+
+// quoteSideCapacity returns the target levels and the configured base capacity
+// (levels plus bridge slots) for one side.
+func (cycle *quoteCycle) quoteSideCapacity(side domain.Side) (int, int) {
+	levels := 0
+	for _, proposal := range cycle.targets {
+		if domain.Side(proposal.Side) == side {
+			levels++
+		}
+	}
+	return levels, levels + int(cycle.bridgeSlots)
+}
+
+// extraPlacement reports whether placing target would use full-replacement
+// capacity beyond the configured levels plus bridge slots.
+func (cycle *quoteCycle) extraPlacement(target *commonv1.VenueTarget) bool {
+	side := domain.Side(target.Side)
+	_, base := cycle.quoteSideCapacity(side)
+	active := 0
+	for _, order := range cycle.snapshot.Orders {
+		if native.Active(order.Status) && order.Side == target.Side {
+			active++
+		}
+	}
+	for _, admitted := range cycle.admitted {
+		if admitted.Side == target.Side {
+			active++
+		}
+	}
+	return active >= base
 }
 
 func quoteBlocksPlacement(side domain.Side, price decimal.Decimal, otherSide domain.Side, otherText string) bool {

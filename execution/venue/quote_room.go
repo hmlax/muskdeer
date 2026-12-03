@@ -10,7 +10,8 @@ import (
 )
 
 // A preceding bridge may occupy the last slot when the source moves again.
-// Retire a small unsafe or still-visible pending subset, OBSERVE the freed slots,
+// Retire every unsafe or still-visible pending order except the last stable
+// quote per side, OBSERVE the freed slots,
 // then run fill-before-drain. Never assume an acknowledgement freed capacity.
 func (r *Runtime) makeQuoteRoom(ctx context.Context, cycle *quoteCycle, wanted map[string]*SubmitRequest) error {
 	if !r.directMaker() {
@@ -28,7 +29,7 @@ func (r *Runtime) makeQuoteRoom(ctx context.Context, cycle *quoteCycle, wanted m
 		return err
 	}
 	cycle.cancelling = r.pendingQuoteCancellations(snapshot)
-	retained, err := retainQuoteOrders(cycle.profile, quoteRetentionSnapshot(snapshot, cycle.cancelling), wanted, true, r.cfg.ReplacementFraction)
+	retained, err := retainQuoteOrders(cycle.profile, quoteRetentionSnapshot(snapshot, cycle.cancelling), wanted, true, r.cycleReplacementFraction(cycle))
 	if err != nil {
 		return err
 	}
@@ -37,8 +38,6 @@ func (r *Runtime) makeQuoteRoom(ctx context.Context, cycle *quoteCycle, wanted m
 }
 
 func quoteRoomRetirements(cycle *quoteCycle, wanted map[string]*SubmitRequest) ([]*common.VenueOrder, error) {
-	const maximumRoomRetirementsPerSide = 2
-
 	levels, best := quoteTargetDepths(wanted)
 	limit, err := native.Value(cycle.profile.MaximumOrderNotional, false, false)
 	if err != nil {
@@ -61,7 +60,7 @@ func quoteRoomRetirements(cycle *quoteCycle, wanted map[string]*SubmitRequest) (
 		side := domain.Side(order.Side)
 		if !native.Active(order.Status) || !strings.HasPrefix(order.ClientId, native.InstanceClientPrefix(cycle.profile)) ||
 			levels[side] == 0 || active[side] < levels[side]+int(cycle.bridgeSlots) ||
-			selected[side] >= min(maximumRoomRetirementsPerSide, active[side]-1) {
+			selected[side] >= active[side]-1 {
 			continue
 		}
 		if _, safe := bridgePrice(order, best, limit); safe && !cycle.cancelling[order.OrderId] {
