@@ -12,6 +12,12 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-03 整梯替换交叉单受控撤出
+
+execution更新为`muskdeer-execution:cross-cancel-20261203-f7de59890806-wip-23a89d3082f9`，其余服务不变。代码提交`f7de59890806`，从主工作目录构建，实际源码摘要`23a89d3082f9`（同上口径，含原未提交修改）。归档两端sha256一致（`644b4f28…`），载入后修订标签与架构核对一致；Compose仅execution的image、VERSION、BUILD三行变化，按`--no-deps --no-build --pull never`于04:3x UTC重建并healthy，其余容器ID核对未变。不运行迁移，参数/启停/历史不变。私有备份与采样位于`.deploy/cross-cancel-20261203`（`compose-before.private.yaml`、容器清单、`pre.log`/`post.log`/`post2.log`）；回退仅把execution三行换回该备份原值后同法重建。
+
+120秒对比（发布前/发布后两次）：退旧步骤OBSERVATION_INVALID 478→0/0（全部OBSERVATION_INVALID 564→61/71，剩余为fill/source步骤）；撤单21583→24970，补单17062→18945；补单步骤等待发送位超期DEADLINE_EXCEEDED 279→524/622，撤单OUTCOME_UNKNOWN 44→117，原因是此前中止的轮次现在实际发送撤单，与补单共享64发送位；执行侧CPU约200%、内存58MiB。失败原因合计约1043→809/938。WashTrade发布量与发布前同级（15088→12167/15041）。
+
 ## 2026-12-03 铺单整梯替换与128准备名额
 
 execution更新为`muskdeer-execution:full-ladder-20261203-b6dfce0f9096-wip-d9a87a9182a3`，strategy仍为`wash-pre-optimized-20261202-5419f6bd0721-wip-8275a7a1e498`，其余服务不变。代码提交`b6dfce0f9096`，从主工作目录构建，实际源码摘要`d9a87a9182a3`（sha256覆盖git跟踪及未忽略未跟踪文件的逐文件摘要，含原未提交修改）。本机OrbStack构建、`docker save`归档两端sha256一致，dw的Colima（overlay2）载入后镜像ID与本机（overlayfs）不同，但文件层、修订标签、入口和架构一致。Compose仅execution的image、VERSION、BUILD三行变化，按`--no-deps --no-build --pull never`于02:45:58 UTC重建并healthy；3核/512MiB、环境、证书不变，其余容器ID、镜像及创建时间核对未变。不运行迁移，参数/启停/历史不变。私有备份、构建摘要、镜像归档与采样位于`.deploy/full-ladder-20261203`及`.deploy/gap-20261203`；回退仅把execution三行换回`compose-before.private.yaml`的原值后同法重建。
