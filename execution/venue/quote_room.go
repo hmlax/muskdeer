@@ -59,7 +59,7 @@ func quoteRoomRetirements(cycle *quoteCycle, wanted map[string]*SubmitRequest) (
 	for _, order := range cycle.snapshot.Orders {
 		side := domain.Side(order.Side)
 		if !native.Active(order.Status) || !strings.HasPrefix(order.ClientId, native.InstanceClientPrefix(cycle.profile)) ||
-			levels[side] == 0 || active[side] < levels[side]+int(cycle.bridgeSlots) ||
+			levels[side] == 0 || active[side] < cycle.roomCapacity(levels[side]) ||
 			selected[side] >= active[side]-1 {
 			continue
 		}
@@ -76,7 +76,7 @@ func quoteRoomRetirements(cycle *quoteCycle, wanted map[string]*SubmitRequest) (
 		}
 	}
 	for _, side := range []domain.Side{domain.SideBuy, domain.SideSell} {
-		if levels[side] == 0 || selected[side] > 0 || active[side] < levels[side]+int(cycle.bridgeSlots) {
+		if levels[side] == 0 || selected[side] > 0 || active[side] < cycle.roomCapacity(levels[side]) {
 			continue
 		}
 		if order := quoteTouchRoomOrder(cycle, wanted, side, levels[side], best, limit); order != nil {
@@ -84,4 +84,14 @@ func quoteRoomRetirements(cycle *quoteCycle, wanted map[string]*SubmitRequest) (
 		}
 	}
 	return orders, nil
+}
+
+// roomCapacity is the per-side order count at which placing needs room. A
+// full-replacement round may hold a whole new ladder beside the old one, so
+// it only frees room once that larger capacity is reached.
+func (cycle *quoteCycle) roomCapacity(levels int) int {
+	if cycle.fullReplacement {
+		return levels + max(int(cycle.bridgeSlots), levels)
+	}
+	return levels + int(cycle.bridgeSlots)
 }

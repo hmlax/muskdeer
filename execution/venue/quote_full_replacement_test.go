@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/shopspring/decimal"
-	"google.golang.org/protobuf/proto"
 
 	common "github.com/hmlax/muskdeer/deer/pb/common/v1"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
@@ -126,25 +125,6 @@ func TestFullReplacementRetiresEveryObsoleteLevelOnceReplacementIsVisible(t *tes
 				}
 			}
 		})
-	}
-}
-
-func TestFullReplacementRoomRetiresEveryUnsafeOrderButTheLastStable(t *testing.T) {
-	t.Parallel()
-	cycle := fullQuoteTouchCycle(20)
-	cycle.fullReplacement = true
-	for _, order := range cycle.snapshot.Orders[:20] {
-		order.Price = "101"
-	}
-	extra := proto.CloneOf(cycle.snapshot.Orders[0])
-	extra.OrderId = "extra"
-	cycle.snapshot.Orders = append(cycle.snapshot.Orders, extra)
-	orders, err := quoteRoomRetirements(cycle, fullReplacementWanted(cycle))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(orders) != 20 {
-		t.Fatalf("room retired %d of 21 unsafe buys, want all but the last stable order", len(orders))
 	}
 }
 

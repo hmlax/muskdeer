@@ -1,6 +1,7 @@
 package venue
 
 import (
+	"sort"
 	"strings"
 	"time"
 
@@ -118,11 +119,71 @@ func mergeRetirements(orders, extra []*common.VenueOrder, done map[string]bool) 
 }
 
 // deferredRetirements keeps levels the newer target wants and adds the orders
-// that would cross it.
+// that would cross it, without draining a side below the newer target depth.
 func (r *Runtime) deferredRetirements(cycle *quoteCycle, deferral *quoteDeferral, orders []*common.VenueOrder, done map[string]bool) ([]*common.VenueOrder, error) {
 	next, err := r.targets(cycle.profile, deferral.next)
 	if err != nil {
 		return nil, err
 	}
-	return mergeRetirements(retirementsOutside(orders, next), deferral.unsafe, done), nil
+	kept := retirementsOutside(orders, next)
+	return mergeRetirements(kept, limitCrossingRetirements(cycle, kept, deferral.unsafe, done, next), done), nil
+}
+
+// limitCrossingRetirements selects crossing orders to cancel now, deepest
+// crossing first, while each side keeps at least the newer target's level
+// count of own orders. The rest stay until the next round has placed the new
+// ladder (fill before drain); placement still refuses any self-crossing level.
+func limitCrossingRetirements(cycle *quoteCycle, orders, unsafe []*common.VenueOrder, done map[string]bool, next map[string]*SubmitRequest) []*common.VenueOrder {
+	levels := make(map[domain.Side]int)
+	for _, request := range next {
+		levels[request.Side]++
+	}
+	prefix := native.InstanceClientPrefix(cycle.profile)
+	remaining := make(map[domain.Side]int)
+	for _, order := range cycle.snapshot.Orders {
+		if native.Active(order.Status) && strings.HasPrefix(order.ClientId, prefix) && !cycle.cancelling[order.OrderId] && !done[order.OrderId] {
+			remaining[domain.Side(order.Side)]++
+		}
+	}
+	selected := make(map[string]bool, len(orders))
+	for _, order := range orders {
+		if !selected[order.OrderId] && !done[order.OrderId] {
+			selected[order.OrderId] = true
+			remaining[domain.Side(order.Side)]--
+		}
+	}
+	type crossing struct {
+		order *common.VenueOrder
+		price decimal.Decimal
+	}
+	ranked := make([]crossing, 0, len(unsafe))
+	for _, order := range unsafe {
+		price, err := native.Value(order.Price, false, false)
+		if err != nil {
+			// An unreadable price cannot be ranked; retire it first.
+			price = decimal.Zero
+		}
+		ranked = append(ranked, crossing{order: order, price: price})
+	}
+	sort.SliceStable(ranked, func(i, j int) bool {
+		left, right := ranked[i], ranked[j]
+		if left.price.IsZero() || right.price.IsZero() {
+			return left.price.IsZero() && !right.price.IsZero()
+		}
+		if domain.Side(left.order.Side) == domain.SideBuy {
+			return left.price.GreaterThan(right.price)
+		}
+		return left.price.LessThan(right.price)
+	})
+	var chosen []*common.VenueOrder
+	for _, item := range ranked {
+		order, side := item.order, domain.Side(item.order.Side)
+		if selected[order.OrderId] || done[order.OrderId] || remaining[side]-1 < levels[side] {
+			continue
+		}
+		selected[order.OrderId] = true
+		remaining[side]--
+		chosen = append(chosen, order)
+	}
+	return chosen
 }

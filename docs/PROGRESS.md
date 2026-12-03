@@ -1,5 +1,11 @@
 # 当前进度
 
+## 2026-12-03 先铺新梯再撤旧（BTC盘口单侧为空）：源码验证
+
+- dw采样BTC盘口一侧为空15.8%、少于5档25%，日志每2–3秒一次QUOTE_SIDE_EXHAUSTION：f7de598在源价越过整套梯子时同轮撤出一侧全部交叉单，新梯下一轮才上盘。用户选择先铺新梯。execution/venue：新增limitCrossingRetirements，推迟时交叉单按交叉深度优先撤出且每侧保留不少于更新目标档数；quoteRoomRetirements在整梯替换轮次按整梯容量（roomCapacity）才腾位。补单原有自成交拒绝不变。
+- 测试：新增交叉撤出保留深度（36笔交叉买单撤16、已撤中计入、更新目标去掉该侧可全撤）与整梯容量腾位（21笔不动、40笔撤39）；移除被替代的21笔即腾位整梯测试。
+- 验证：go test -race ./execution/... 通过；execution/venue完整集成（-race）通过；make contract-check通过，make lint 0新增。
+
 ## 2026-12-03 dw 共享发送位128发布与复测
 
 - 仅替换dw execution为ce811df镜像（源码摘要d27ccaa92545），healthy；细节见docs/DW_DEPLOYMENT.md。

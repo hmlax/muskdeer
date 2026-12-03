@@ -1,9 +1,12 @@
 package venue
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"google.golang.org/protobuf/proto"
 
 	common "github.com/hmlax/muskdeer/deer/pb/common/v1"
@@ -83,5 +86,89 @@ func TestMergeRetirementsAddsUnsafeOnceAndSkipsDone(t *testing.T) {
 	got := mergeRetirements([]*common.VenueOrder{a}, []*common.VenueOrder{a, b, c}, map[string]bool{c.OrderId: true})
 	if len(got) != 2 || got[0] != a || got[1] != b {
 		t.Fatalf("merge=%v, want [a b]", got)
+	}
+}
+
+// A price move past the whole ladder must not drain a side: crossing orders
+// retire only down to the newer target's depth, deepest crossing first; the
+// next round places the new ladder before the rest drain.
+func TestDeferredCrossingRetirementKeepsNewerTargetDepth(t *testing.T) {
+	t.Parallel()
+	cycle := fullQuoteTouchCycle(20)
+	cycle.fullReplacement = true
+	var unsafe []*common.VenueOrder
+	for index := range 36 {
+		order := &common.VenueOrder{
+			OrderId:          "bid" + strconv.Itoa(index),
+			ClientId:         native.InstanceClientPrefix(cycle.profile) + "bid" + strconv.Itoa(index),
+			Side:             string(domain.SideBuy),
+			Price:            decimal.NewFromInt(200).Add(decimal.NewFromInt(int64(index)).Shift(-1)).String(),
+			Quantity:         "0.1",
+			ExecutedQuantity: "0",
+			Status:           native.StatusOpen,
+		}
+		unsafe = append(unsafe, order)
+	}
+	// Every own bid crosses the newer ask; only the old sells stay safe.
+	cycle.snapshot.Orders = append(cycle.snapshot.Orders[20:], unsafe...)
+	next := make(map[string]*SubmitRequest)
+	for level := range 20 {
+		price := decimal.NewFromInt(150).Sub(decimal.NewFromInt(int64(level)))
+		next["BUY/"+price.String()] = &SubmitRequest{Side: domain.SideBuy, Price: price}
+		ask := decimal.NewFromInt(151).Add(decimal.NewFromInt(int64(level)))
+		next["SELL/"+ask.String()] = &SubmitRequest{Side: domain.SideSell, Price: ask}
+	}
+	got := limitCrossingRetirements(cycle, nil, unsafe, nil, next)
+	if len(got) != 16 {
+		t.Fatalf("retired %d of 36 crossing bids, want 16 so 20 levels stay visible", len(got))
+	}
+	for _, order := range got {
+		if decimal.RequireFromString(order.Price).LessThan(decimal.RequireFromString("201.6")) {
+			t.Fatalf("retired %s before deeper crossing bids", order.Price)
+		}
+	}
+	// Orders already selected or attempted count against the same floor.
+	done := map[string]bool{"bid35": true, "bid34": true}
+	if got := limitCrossingRetirements(cycle, nil, unsafe, done, next); len(got) != 14 {
+		t.Fatalf("retired %d with 2 already cancelling, want 14", len(got))
+	}
+	// A side the newer target removes may drain completely.
+	for key := range next {
+		if strings.HasPrefix(key, "BUY/") {
+			delete(next, key)
+		}
+	}
+	if got := limitCrossingRetirements(cycle, nil, unsafe, nil, next); len(got) != 36 {
+		t.Fatalf("retired %d crossing bids for a removed side, want all 36", len(got))
+	}
+}
+
+// Full replacement has room for a whole new ladder, so the room step leaves
+// old orders in place until that larger capacity is actually reached.
+func TestFullReplacementRoomWaitsForFullCapacity(t *testing.T) {
+	t.Parallel()
+	for _, count := range []int{21, 40} {
+		t.Run(strconv.Itoa(count), func(t *testing.T) {
+			t.Parallel()
+			cycle := fullQuoteTouchCycle(20)
+			cycle.fullReplacement = true
+			buys := cycle.snapshot.Orders[:20]
+			for _, order := range buys {
+				order.Price = "101"
+			}
+			for index := 20; index < count; index++ {
+				extra := proto.CloneOf(buys[0])
+				extra.OrderId = "extra" + strconv.Itoa(index)
+				cycle.snapshot.Orders = append(cycle.snapshot.Orders, extra)
+			}
+			orders, err := quoteRoomRetirements(cycle, fullReplacementWanted(cycle))
+			want := 0
+			if count == 40 {
+				want = 39
+			}
+			if err != nil || len(orders) != want {
+				t.Fatalf("room with %d unsafe buys retired %d err=%v, want %d", count, len(orders), err, want)
+			}
+		})
 	}
 }
