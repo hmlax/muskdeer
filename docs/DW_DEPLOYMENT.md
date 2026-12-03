@@ -14,7 +14,7 @@
 
 ## 2026-12-03 整梯替换交叉单受控撤出
 
-execution更新为`muskdeer-execution:cross-cancel-20261203-f7de59890806-wip-23a89d3082f9`，其余服务不变。代码提交`f7de59890806`，从主工作目录构建，实际源码摘要`23a89d3082f9`（同上口径，含原未提交修改）。归档两端sha256一致（`644b4f28…`），载入后修订标签与架构核对一致；Compose仅execution的image、VERSION、BUILD三行变化，按`--no-deps --no-build --pull never`于04:3x UTC重建并healthy，其余容器ID核对未变。不运行迁移，参数/启停/历史不变。私有备份与采样位于`.deploy/cross-cancel-20261203`（`compose-before.private.yaml`、容器清单、`pre.log`/`post.log`/`post2.log`）；回退仅把execution三行换回该备份原值后同法重建。
+execution更新为`muskdeer-execution:cross-cancel-20261203-f7de59890806-wip-23a89d3082f9`，其余服务不变。代码提交`f7de59890806`，从主工作目录构建，实际源码摘要`23a89d3082f9`（同上口径，含原未提交修改）。归档两端sha256一致（`644b4f28…`），载入后修订标签与架构核对一致；Compose仅execution的image、VERSION、BUILD三行变化，按`--no-deps --no-build --pull never`于2026-12-03T04:37:46Z重建并healthy，其余容器ID核对未变。不运行迁移，参数/启停/历史不变。私有备份与采样位于`.deploy/cross-cancel-20261203`（`compose-before.private.yaml`、容器清单、`pre.log`/`post.log`/`post2.log`）；回退仅把execution三行换回该备份原值后同法重建。
 
 120秒对比（发布前/发布后两次）：退旧步骤OBSERVATION_INVALID 478→0/0（全部OBSERVATION_INVALID 564→61/71，剩余为fill/source步骤）；撤单21583→24970，补单17062→18945；补单步骤等待发送位超期DEADLINE_EXCEEDED 279→524/622，撤单OUTCOME_UNKNOWN 44→117，原因是此前中止的轮次现在实际发送撤单，与补单共享64发送位；执行侧CPU约200%、内存58MiB。失败原因合计约1043→809/938。WashTrade发布量与发布前同级（15088→12167/15041）。
 
