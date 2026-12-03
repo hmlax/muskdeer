@@ -1,5 +1,10 @@
 # 当前进度
 
+## 2026-12-03 共享发送位64→128：源码验证
+
+- 用户要求提高共享发送位。execution/venue maximumConcurrentQuoteSends 64→128，子波8、准备名额128、可选刷新4不变；容量测试改为128先失败后通过。
+- 验证：go test -race ./execution/... 通过；execution/venue完整集成（-race）通过；make lint 0新增。
+
 ## 2026-12-03 dw 交叉单受控撤出发布与复测
 
 - 仅替换dw execution为f7de598镜像（源码摘要23a89d3082f9），healthy，其他容器未变；细节见docs/DW_DEPLOYMENT.md。

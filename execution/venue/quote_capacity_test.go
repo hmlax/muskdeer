@@ -6,21 +6,21 @@ import (
 	"time"
 )
 
-func TestQuoteSendCapacityAllows64AndQueuesNextOwner(t *testing.T) {
+func TestQuoteSendCapacityAllows128AndQueuesNextOwner(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	budget := newQuoteSendBudget(maximumConcurrentQuoteSends)
-	permits := make([]*quoteSendPermit, 0, 64)
+	permits := make([]*quoteSendPermit, 0, 128)
 	defer func() {
 		for _, permit := range permits {
 			permit.release()
 		}
 	}()
-	for index := range 64 {
+	for index := range 128 {
 		permit, err := budget.acquire(ctx)
 		if err != nil {
-			t.Fatalf("acquire owner %d = %v, want 64 simultaneous owners", index+1, err)
+			t.Fatalf("acquire owner %d = %v, want 128 simultaneous owners", index+1, err)
 		}
 		permits = append(permits, permit)
 	}

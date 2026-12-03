@@ -17,7 +17,7 @@ import (
 // These bounds limit concurrent transport operations, never configured instances.
 const (
 	maximumQuoteWave                   = 8
-	maximumConcurrentQuoteSends        = 64
+	maximumConcurrentQuoteSends        = 128
 	maximumConcurrentQuotePreparations = 128
 	maximumOptionalQuoteSends          = 4
 )
