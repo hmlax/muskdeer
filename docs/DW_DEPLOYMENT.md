@@ -12,6 +12,12 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-03 先铺新梯再撤旧
+
+execution更新为`muskdeer-execution:place-first-20261203-e96efdbb2cfd-wip-38b644131c8f`，其余服务不变。代码提交`e96efdbb2cfd`，主目录实际源码摘要`38b644131c8f`（同上口径）。归档两端sha256一致（`8a0b6f0b…`），修订标签与架构核对一致；Compose仅execution三行变化，按`--no-deps --no-build --pull never`于2026-12-03T06:36:52Z重建并healthy，其余容器ID未变。不运行迁移，参数/启停/历史不变。私有备份与日志位于`.deploy/place-first-20261203`，BTC盘口采样为`.deploy/gap-20261203/btc{empty1,pre2,pf1,pf2}-*`；回退把execution三行换回该目录`compose-before.private.yaml`的值（128发送位版本）后同法重建。
+
+BTC盘口各约30秒120次采样（发布前两次/发布后两次）：一侧为空15.8%/8.3%→0%/0%，一侧少于5档25.0%/21.7%→0%/0%，自有较少一侧挂单数P10 0/2→20/9；QUOTE_SIDE_EXHAUSTION 0.51/秒→0。代价：自有单相对源最优价交叉每次采样5.7–6.8→10.2–10.5笔，第二窗口价差P90 229跳（发布前50–57），即被阻塞一侧在旧单撤出前以旧价挂着。执行侧下单/撤单约550→614–630/秒，失败原因4.7→2.8/秒。
+
 ## 2026-12-03 共享发送位128
 
 execution更新为`muskdeer-execution:send128-20261203-ce811df897e9-wip-d27ccaa92545`，其余服务不变。代码提交`ce811df897e9`，主目录实际源码摘要`d27ccaa92545`（同上口径）。归档两端sha256一致（`fae9856a…`），修订标签与架构核对一致；Compose仅execution三行变化，按`--no-deps --no-build --pull never`于2026-12-03T04:51:22Z重建并healthy，其余容器ID未变。不运行迁移，参数/启停/历史不变。私有备份与采样位于`.deploy/send128-20261203`；回退把execution三行换回该目录`compose-before.private.yaml`的值（即交叉单受控撤出版本）后同法重建。
