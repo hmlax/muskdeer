@@ -7,6 +7,15 @@
 - 验证：go test -race ./execution/... ./strategy/... 通过；execution/venue完整集成（-race）两次通过。另两次失败于既有TestCurrentStateQuotesWithoutHistoricalProofAndKeepsUnknownAudit：一次为改动初版直发模式下手工轮次混用比例1，已改为按轮次模式取值修复；另一次为单个源帧有效期在负载下耗尽导致的lease authority is no longer current，未修改代码的基线副本以相同测试相同错误复现（单测10次两版均10/10通过），属既有时序敏感，不放宽断言。make contract-check通过，make lint 0新增（988既有基线）。
 - 部署与复测见下一条。
 
+## 2026-12-03 dw 铺单整梯替换发布与复测
+
+- 仅替换dw execution为b6dfce0镜像（实际源码摘要d9a87a9182a3），02:45:58 UTC起healthy，其他容器未变；部署细节见docs/DW_DEPLOYMENT.md。
+- 上游异常干扰：发布前02:41–02:44的对照采样80次全部因上游撮合行情连接`error reading server preface: EOF`失败，发布后首轮采样一半为`market trade replay is recovering`，即上游行情服务在发布前已中断并于发布后恢复回放；该两窗不作对比。发布后前30秒WashTrade UNKNOWN约330条、铺单DeadlineExceeded集中出现，随后回落，与上游恢复及冷启动整梯补单叠加，无法单独归因。
+- 对比采用同日01:49 UTC旧镜像、上游正常的基线与02:50 UTC上游恢复（20/20探测正常）后的复采（每品种约27次盘口）。撮合盘口前10档买侧最大相邻间隔中位：BTC 284→2 tick、ETH 40→6、HYPE 20→1（币安源约1–3）；自有买单位于当前源前20价位的中位：1/2/4→17/12/17。卖侧BTC P90仍有103 tick尾部。空侧0。
+- 150秒QuoteFlow（BTC/ETH/HYPE）：下单458/459/565→892/955/1115笔（约3→6–7.4笔/秒），全部确认；每轮均值约4→9–11笔、P90 8–12→24–28笔；但轮次间隔中位约1.0→1.4秒，取得轮次至首笔SDK中位约100→190–250ms，源接收至SDK中位约70–95→380–430ms，单笔SDK中位仍约55ms。瓶颈移到全进程64个真实发送位置的排队。execution CPU约80–170%（3核上限），内存约50MiB/512MiB。
+- 代价：全实例120秒内铺单RECOVERING告警中OBSERVATION_INVALID约480条（419条在retirement步骤），即价格移动推迟退旧时deferQuoteRetirement发现自有挂单按更新目标已不安全或观察失效而转入原保护，整梯更靠近盘口使其更常触发；另有未分类`Unknown` 56条（BTC/ETH各约30）。BTC/ETH OUTCOME_UNKNOWN 120秒3/2条（上午35/33）。自有买单不低于源卖一的平均数BTC 0.23→1.26、HYPE 0.44→2.65，自有卖单不高于源买一的平均数BTC 1.20→2.52，价格移动瞬间更易被吃。WashTrade 150秒PUBLISHED 12850、UNKNOWN 148（约1.1%，前次2.27%）。
+- 未运行更长窗口；上游订单服务资源未在本机可见，未核对。
+
 ## 2026-12-03 dw 盘口断档只读定位
 
 - 用户反馈盘口经常断档。只读采样，不改参数、启停、镜像、撮合/WAL。01:49 UTC起约50秒用既有只读探针轮询BTC/ETH/HYPE各80次（SDK挂单/源GetBook/撮合行情GetOrderBook），错误0；原始记录私有保存。

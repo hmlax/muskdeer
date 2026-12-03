@@ -12,6 +12,10 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-03 铺单整梯替换与128准备名额
+
+execution更新为`muskdeer-execution:full-ladder-20261203-b6dfce0f9096-wip-d9a87a9182a3`，strategy仍为`wash-pre-optimized-20261202-5419f6bd0721-wip-8275a7a1e498`，其余服务不变。代码提交`b6dfce0f9096`，从主工作目录构建，实际源码摘要`d9a87a9182a3`（sha256覆盖git跟踪及未忽略未跟踪文件的逐文件摘要，含原未提交修改）。本机OrbStack构建、`docker save`归档两端sha256一致，dw的Colima（overlay2）载入后镜像ID与本机（overlayfs）不同，但文件层、修订标签、入口和架构一致。Compose仅execution的image、VERSION、BUILD三行变化，按`--no-deps --no-build --pull never`于02:45:58 UTC重建并healthy；3核/512MiB、环境、证书不变，其余容器ID、镜像及创建时间核对未变。不运行迁移，参数/启停/历史不变。私有备份、构建摘要、镜像归档与采样位于`.deploy/full-ladder-20261203`及`.deploy/gap-20261203`；回退仅把execution三行换回`compose-before.private.yaml`的原值后同法重建。
+
 ## 2026-12-02 WashTrade 发起前等待优化
 
 当前dw的strategy与execution均更新为`wash-pre-optimized-20261202-5419f6bd0721-wip-8275a7a1e498`版本（镜像各自以`muskdeer-<service>:`为前缀）。代码提交`5419f6bd0721`，主目录实际源码摘要`8275a7a1e498`包含原56份未提交文件。部署前先用`ed481cd331b6`/`0d8db76ff083`计时基线采满5分钟，定位顺序回执等待后再发布固定四笔在途管线；两阶段均验证镜像归档、配置与文件层，Compose仅更改这两个服务的镜像及构建版本。
