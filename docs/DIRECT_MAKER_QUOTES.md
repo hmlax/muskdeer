@@ -105,6 +105,12 @@ dw复测发现整梯上盘后，源价移动时约419次/120秒退旧步骤以OB
 - 整梯替换轮次补单在源价移动后继续发送本轮整套梯子，不再首波后停止；每波仍受源/快照期限、自成交拒绝、容量和预算检查，更新目标保持挂起由同一写入者下一轮处理。非整梯轮次仍首波后让位。
 - 代价：快速移动时一侧可能短暂只有5–8档；本轮剩余子波可能已略落后于最新源价，由下一轮按交叉/过时规则撤出。
 
+### 账户观察改用GetFundSnapshotForFund（2026-12-04 补充）
+
+上游新增GetFundSnapshot：一次请求在同一资金准入和资金快照下返回账户金额、全部市场的活跃订单（OPEN/PARTIALLY_FILLED，按order_id升序）和剩余数量为正的持仓。用户要求改用该接口：每轮账户观察只发GetFundSnapshotForFund与GetMarket（1秒内复用则不发）两个并发调用，任一失败取消并等待另一调用；GetAccountForFund、ListOrdersForFund、ListPositionsForFund不再用于账户观察。挂单和持仓来自同一快照，不再需要“先挂单后持仓”的顺序保守覆盖。返回行类型与原接口相同（OrderRow/PositionRow），用户/资金/品种校验和规范化不变；撤单路径ReadOrders仍用GetMarket+ListOrdersForFund。
+
+dw只读对比（98账户600次）：GetFundSnapshot中位62ms、P90 178ms；原两步（账户∥挂单后读持仓）中位179ms、P90 352ms。SDK副本由本机Himalaya sdk/go/lukla-go工作树原样同步（c40aa72加未提交改动，文件摘要50ee6c1bc7ac），同时带入上游新增的RequestID、费率/保证金字段及recovery/event_cursor，本项目暂不使用。
+
 ### 账户观察两步读取与GetMarket复用（2026-12-04 补充）
 
 dw实测每轮账户观察：GetMarket∥GetAccountForFund、ListOrdersForFund、ListPositionsForFund三步顺序，中位387ms、P90 714ms；单次调用约一个上游往返（空调用Ping中位88ms），挂单数量对耗时影响很小。用户要求直接改造：

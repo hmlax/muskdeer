@@ -26,6 +26,11 @@ func (p *cancellationQueryPeer) GetAccount(context.Context, *pb.GetAccountReques
 	return nil, status.Error(codes.Unavailable, "account observation unavailable")
 }
 
+func (p *cancellationQueryPeer) GetFundSnapshot(context.Context, *pb.GetFundSnapshotRequest) (*pb.GetFundSnapshotResponse, error) {
+	p.accountReads.Add(1)
+	return nil, status.Error(codes.Unavailable, "fund observation unavailable")
+}
+
 func (p *cancellationQueryPeer) ListPositions(context.Context, *pb.ListPositionsRequest) (*pb.ListPositionsResponse, error) {
 	p.positionReads.Add(1)
 	return nil, status.Error(codes.Unavailable, "position observation unavailable")

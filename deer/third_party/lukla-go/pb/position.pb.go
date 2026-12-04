@@ -189,12 +189,13 @@ func (x *ListPositionsRequest) GetSymbol() string {
 }
 
 type PositionHistoryCursor struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UpdatedAt     uint64                 `protobuf:"varint,1,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	Symbol        string                 `protobuf:"bytes,2,opt,name=symbol,proto3" json:"symbol,omitempty"`
-	PositionId    string                 `protobuf:"bytes,3,opt,name=position_id,json=positionId,proto3" json:"position_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	UpdatedAt          uint64                 `protobuf:"varint,1,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	Symbol             string                 `protobuf:"bytes,2,opt,name=symbol,proto3" json:"symbol,omitempty"`
+	PositionId         string                 `protobuf:"bytes,3,opt,name=position_id,json=positionId,proto3" json:"position_id,omitempty"`
+	PositionInstanceId string                 `protobuf:"bytes,4,opt,name=position_instance_id,json=positionInstanceId,proto3" json:"position_instance_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *PositionHistoryCursor) Reset() {
@@ -248,6 +249,13 @@ func (x *PositionHistoryCursor) GetPositionId() string {
 	return ""
 }
 
+func (x *PositionHistoryCursor) GetPositionInstanceId() string {
+	if x != nil {
+		return x.PositionInstanceId
+	}
+	return ""
+}
+
 type PositionRow struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	UserId            int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
@@ -287,9 +295,11 @@ type PositionRow struct {
 	// highest priority. 0 means unavailable. Independent of liquidation risk and sort.
 	AdlAlert uint32 `protobuf:"varint,26,opt,name=adl_alert,json=adlAlert,proto3" json:"adl_alert,omitempty"`
 	// Time the service read the ADL tier, in Unix milliseconds.
-	AdlObservedAtMs uint64 `protobuf:"varint,27,opt,name=adl_observed_at_ms,json=adlObservedAtMs,proto3" json:"adl_observed_at_ms,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	AdlObservedAtMs    uint64       `protobuf:"varint,27,opt,name=adl_observed_at_ms,json=adlObservedAtMs,proto3" json:"adl_observed_at_ms,omitempty"`
+	PositionInstanceId string       `protobuf:"bytes,28,opt,name=position_instance_id,json=positionInstanceId,proto3" json:"position_instance_id,omitempty"`
+	MarginRatio        *MarginRatio `protobuf:"bytes,29,opt,name=margin_ratio,json=marginRatio,proto3" json:"margin_ratio,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *PositionRow) Reset() {
@@ -509,6 +519,20 @@ func (x *PositionRow) GetAdlObservedAtMs() uint64 {
 		return x.AdlObservedAtMs
 	}
 	return 0
+}
+
+func (x *PositionRow) GetPositionInstanceId() string {
+	if x != nil {
+		return x.PositionInstanceId
+	}
+	return ""
+}
+
+func (x *PositionRow) GetMarginRatio() *MarginRatio {
+	if x != nil {
+		return x.MarginRatio
+	}
+	return nil
 }
 
 type ListPositionsResponse struct {
@@ -851,10 +875,11 @@ type AdjustLeverageRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	UserId int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	// / Ledger fund account id. Omit or `0` → defaults to `user_id`.
-	FundId        int64  `protobuf:"varint,2,opt,name=fund_id,json=fundId,proto3" json:"fund_id,omitempty"`
-	Symbol        string `protobuf:"bytes,3,opt,name=symbol,proto3" json:"symbol,omitempty"`
-	PositionId    string `protobuf:"bytes,4,opt,name=position_id,json=positionId,proto3" json:"position_id,omitempty"`
-	Leverage      uint32 `protobuf:"varint,5,opt,name=leverage,proto3" json:"leverage,omitempty"`
+	FundId        int64   `protobuf:"varint,2,opt,name=fund_id,json=fundId,proto3" json:"fund_id,omitempty"`
+	Symbol        string  `protobuf:"bytes,3,opt,name=symbol,proto3" json:"symbol,omitempty"`
+	PositionId    string  `protobuf:"bytes,4,opt,name=position_id,json=positionId,proto3" json:"position_id,omitempty"`
+	Leverage      uint32  `protobuf:"varint,5,opt,name=leverage,proto3" json:"leverage,omitempty"`
+	MarginRate    *string `protobuf:"bytes,6,opt,name=margin_rate,json=marginRate,proto3,oneof" json:"margin_rate,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -922,6 +947,13 @@ func (x *AdjustLeverageRequest) GetLeverage() uint32 {
 		return x.Leverage
 	}
 	return 0
+}
+
+func (x *AdjustLeverageRequest) GetMarginRate() string {
+	if x != nil && x.MarginRate != nil {
+		return *x.MarginRate
+	}
+	return ""
 }
 
 type AdjustLeverageResponse struct {
@@ -1002,13 +1034,14 @@ const file_position_proto_rawDesc = "" +
 	"\ahistory\x18\x03 \x01(\bR\ahistory\x12\x14\n" +
 	"\x05limit\x18\x04 \x01(\rR\x05limit\x12;\n" +
 	"\x06before\x18\x05 \x01(\v2#.orderservice.PositionHistoryCursorR\x06before\x12\x16\n" +
-	"\x06symbol\x18\x06 \x01(\tR\x06symbol\"o\n" +
+	"\x06symbol\x18\x06 \x01(\tR\x06symbol\"\xa1\x01\n" +
 	"\x15PositionHistoryCursor\x12\x1d\n" +
 	"\n" +
 	"updated_at\x18\x01 \x01(\x04R\tupdatedAt\x12\x16\n" +
 	"\x06symbol\x18\x02 \x01(\tR\x06symbol\x12\x1f\n" +
 	"\vposition_id\x18\x03 \x01(\tR\n" +
-	"positionId\"\xf8\a\n" +
+	"positionId\x120\n" +
+	"\x14position_instance_id\x18\x04 \x01(\tR\x12positionInstanceId\"\xe8\b\n" +
 	"\vPositionRow\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
 	"\afund_id\x18\x02 \x01(\x03R\x06fundId\x12\x16\n" +
@@ -1042,7 +1075,9 @@ const file_position_proto_rawDesc = "" +
 	"\tinsurance\x18\x18 \x01(\tR\tinsurance\x12Y\n" +
 	"\x13liquidation_warning\x18\x19 \x01(\v2(.orderservice.PositionLiquidationWarningR\x12liquidationWarning\x12\x1b\n" +
 	"\tadl_alert\x18\x1a \x01(\rR\badlAlert\x12+\n" +
-	"\x12adl_observed_at_ms\x18\x1b \x01(\x04R\x0fadlObservedAtMs\"\xa3\x01\n" +
+	"\x12adl_observed_at_ms\x18\x1b \x01(\x04R\x0fadlObservedAtMs\x120\n" +
+	"\x14position_instance_id\x18\x1c \x01(\tR\x12positionInstanceId\x12<\n" +
+	"\fmargin_ratio\x18\x1d \x01(\v2\x19.orderservice.MarginRatioR\vmarginRatio\"\xa3\x01\n" +
 	"\x15ListPositionsResponse\x127\n" +
 	"\tpositions\x18\x01 \x03(\v2\x19.orderservice.PositionRowR\tpositions\x12\x18\n" +
 	"\ahistory\x18\x02 \x01(\bR\ahistory\x127\n" +
@@ -1070,14 +1105,17 @@ const file_position_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x1d\n" +
 	"\n" +
-	"error_code\x18\x03 \x01(\rR\terrorCode\"\x9e\x01\n" +
+	"error_code\x18\x03 \x01(\rR\terrorCode\"\xd4\x01\n" +
 	"\x15AdjustLeverageRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
 	"\afund_id\x18\x02 \x01(\x03R\x06fundId\x12\x16\n" +
 	"\x06symbol\x18\x03 \x01(\tR\x06symbol\x12\x1f\n" +
 	"\vposition_id\x18\x04 \x01(\tR\n" +
 	"positionId\x12\x1a\n" +
-	"\bleverage\x18\x05 \x01(\rR\bleverage\"g\n" +
+	"\bleverage\x18\x05 \x01(\rR\bleverage\x12$\n" +
+	"\vmargin_rate\x18\x06 \x01(\tH\x00R\n" +
+	"marginRate\x88\x01\x01B\x0e\n" +
+	"\f_margin_rate\"g\n" +
 	"\x16AdjustLeverageResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x1d\n" +
@@ -1112,6 +1150,7 @@ var file_position_proto_goTypes = []any{
 	(PositionType)(0),                  // 11: orderservice.PositionType
 	(PositionDirection)(0),             // 12: orderservice.PositionDirection
 	(PositionStatus)(0),                // 13: orderservice.PositionStatus
+	(*MarginRatio)(nil),                // 14: orderservice.MarginRatio
 }
 var file_position_proto_depIdxs = []int32{
 	2,  // 0: orderservice.ListPositionsRequest.before:type_name -> orderservice.PositionHistoryCursor
@@ -1119,13 +1158,14 @@ var file_position_proto_depIdxs = []int32{
 	12, // 2: orderservice.PositionRow.position_direction:type_name -> orderservice.PositionDirection
 	13, // 3: orderservice.PositionRow.position_status:type_name -> orderservice.PositionStatus
 	0,  // 4: orderservice.PositionRow.liquidation_warning:type_name -> orderservice.PositionLiquidationWarning
-	3,  // 5: orderservice.ListPositionsResponse.positions:type_name -> orderservice.PositionRow
-	2,  // 6: orderservice.ListPositionsResponse.next:type_name -> orderservice.PositionHistoryCursor
-	7,  // [7:7] is the sub-list for method output_type
-	7,  // [7:7] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	14, // 5: orderservice.PositionRow.margin_ratio:type_name -> orderservice.MarginRatio
+	3,  // 6: orderservice.ListPositionsResponse.positions:type_name -> orderservice.PositionRow
+	2,  // 7: orderservice.ListPositionsResponse.next:type_name -> orderservice.PositionHistoryCursor
+	8,  // [8:8] is the sub-list for method output_type
+	8,  // [8:8] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_position_proto_init() }
@@ -1135,6 +1175,7 @@ func file_position_proto_init() {
 	}
 	file_common_proto_init()
 	file_position_proto_msgTypes[0].OneofWrappers = []any{}
+	file_position_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

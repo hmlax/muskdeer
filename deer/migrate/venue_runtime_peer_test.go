@@ -177,6 +177,21 @@ func (*nativeSDKFixture) GetAccount(_ context.Context, r *pb.GetAccountRequest) 
 		Available: "1000000",
 	}, nil
 }
+func (s *nativeSDKFixture) GetFundSnapshot(ctx context.Context, r *pb.GetFundSnapshotRequest) (*pb.GetFundSnapshotResponse, error) {
+	account, err := s.GetAccount(ctx, &pb.GetAccountRequest{UserId: r.UserId, FundId: r.FundId})
+	if err != nil {
+		return nil, err
+	}
+	orders, err := s.ListOrders(ctx, &pb.ListOrdersRequest{UserId: r.UserId, FundId: r.FundId})
+	if err != nil {
+		return nil, err
+	}
+	positions, err := s.ListPositions(ctx, &pb.ListPositionsRequest{UserId: r.UserId, FundId: r.FundId})
+	if err != nil {
+		return nil, err
+	}
+	return &pb.GetFundSnapshotResponse{Account: account, Orders: orders.GetOrders(), Positions: positions.GetPositions()}, nil
+}
 func (*nativeSDKFixture) ListPositions(context.Context, *pb.ListPositionsRequest) (*pb.ListPositionsResponse, error) {
 	return &pb.ListPositionsResponse{}, nil
 }

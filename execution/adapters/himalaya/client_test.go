@@ -245,6 +245,24 @@ func (*sdkPeer) GetAccount(_ context.Context, request *pb.GetAccountRequest) (*p
 	}, nil
 }
 
+// GetFundSnapshot answers from this peer's own account, open-order and
+// position views, so existing scenarios also cover the one-call fund read.
+func (p *sdkPeer) GetFundSnapshot(ctx context.Context, request *pb.GetFundSnapshotRequest) (*pb.GetFundSnapshotResponse, error) {
+	account, err := p.GetAccount(ctx, &pb.GetAccountRequest{UserId: request.UserId, FundId: request.FundId})
+	if err != nil {
+		return nil, err
+	}
+	orders, err := p.ListOrders(ctx, &pb.ListOrdersRequest{UserId: request.UserId, FundId: request.FundId})
+	if err != nil {
+		return nil, err
+	}
+	positions, err := p.ListPositions(ctx, &pb.ListPositionsRequest{UserId: request.UserId, FundId: request.FundId})
+	if err != nil {
+		return nil, err
+	}
+	return &pb.GetFundSnapshotResponse{Account: account, Orders: orders.GetOrders(), Positions: positions.GetPositions()}, nil
+}
+
 func (p *sdkPeer) ListPositions(_ context.Context, request *pb.ListPositionsRequest) (*pb.ListPositionsResponse, error) {
 	fund := request.FundId
 	if p.wrongFund {

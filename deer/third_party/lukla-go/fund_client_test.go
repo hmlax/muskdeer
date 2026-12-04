@@ -43,6 +43,15 @@ func (s *fundServer) GetAccount(_ context.Context, req *pb.GetAccountRequest) (*
 		FundId: req.FundId,
 	}, nil
 }
+func (s *fundServer) GetFundSnapshot(_ context.Context, req *pb.GetFundSnapshotRequest) (*pb.GetFundSnapshotResponse, error) {
+	s.record(req)
+	return &pb.GetFundSnapshotResponse{
+		Account: &pb.GetAccountResponse{
+			UserId: req.UserId,
+			FundId: req.FundId,
+		},
+	}, nil
+}
 func (s *fundServer) Deposit(_ context.Context, req *pb.AmountRequest) (*pb.Empty, error) {
 	s.record(req)
 	return &pb.Empty{}, nil
@@ -158,6 +167,10 @@ func TestFundMethodsAndAuthenticatedRawTransferRetries(t *testing.T) {
 		{
 			name: "GetAccountForFund",
 			call: func() error { _, err := user.GetAccountForFund(ctx, 7, 9001); return err },
+		},
+		{
+			name: "GetFundSnapshotForFund",
+			call: func() error { _, err := user.GetFundSnapshotForFund(ctx, 7, 9001); return err },
 		},
 		{
 			name: "DepositForFund",

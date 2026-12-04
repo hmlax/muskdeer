@@ -2,6 +2,7 @@ package himalaya
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,21 +13,20 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// snapshotQueryPeer holds market, account and opening-order reads at a
-// barrier until all three have started; positions must follow orders.
+// snapshotQueryPeer holds the market and fund-snapshot reads at a barrier
+// until both have started. The superseded per-part fund calls fail.
 type snapshotQueryPeer struct {
 	sdkPeer
-	barrier       sync.WaitGroup
-	started       chan struct{}
-	failMarket    bool
-	stopped       atomic.Int32
-	ordersRead    atomic.Bool
-	positionsRead atomic.Bool
+	barrier    sync.WaitGroup
+	started    chan struct{}
+	failMarket bool
+	stopped    atomic.Int32
+	legacy     atomic.Int32
 }
 
 func newSnapshotQueryPeer(failMarket bool) *snapshotQueryPeer {
 	peer := &snapshotQueryPeer{started: make(chan struct{}), failMarket: failMarket}
-	peer.barrier.Add(3)
+	peer.barrier.Add(2)
 	go func() {
 		peer.barrier.Wait()
 		close(peer.started)
@@ -55,7 +55,7 @@ func (p *snapshotQueryPeer) GetMarket(ctx context.Context, request *pb.GetMarket
 	return healthyMarket(request.Symbol), nil
 }
 
-func (p *snapshotQueryPeer) GetAccount(ctx context.Context, request *pb.GetAccountRequest) (*pb.GetAccountResponse, error) {
+func (p *snapshotQueryPeer) GetFundSnapshot(ctx context.Context, request *pb.GetFundSnapshotRequest) (*pb.GetFundSnapshotResponse, error) {
 	defer p.stopped.Add(1)
 	if err := p.arrive(ctx); err != nil {
 		return nil, err
@@ -64,29 +64,22 @@ func (p *snapshotQueryPeer) GetAccount(ctx context.Context, request *pb.GetAccou
 		<-ctx.Done()
 		return nil, status.FromContextError(ctx.Err()).Err()
 	}
-	return p.sdkPeer.GetAccount(ctx, request)
+	return p.sdkPeer.GetFundSnapshot(ctx, request)
 }
 
-func (p *snapshotQueryPeer) ListOrders(ctx context.Context, request *pb.ListOrdersRequest) (*pb.ListOrdersResponse, error) {
-	defer p.stopped.Add(1)
-	if err := p.arrive(ctx); err != nil {
-		return nil, err
-	}
-	if p.failMarket {
-		<-ctx.Done()
-		return nil, status.FromContextError(ctx.Err()).Err()
-	}
-	response, err := p.sdkPeer.ListOrders(ctx, request)
-	p.ordersRead.Store(true)
-	return response, err
+func (p *snapshotQueryPeer) GetAccount(context.Context, *pb.GetAccountRequest) (*pb.GetAccountResponse, error) {
+	p.legacy.Add(1)
+	return nil, status.Error(codes.Internal, "superseded account read")
 }
 
-func (p *snapshotQueryPeer) ListPositions(ctx context.Context, request *pb.ListPositionsRequest) (*pb.ListPositionsResponse, error) {
-	if !p.ordersRead.Load() {
-		return nil, status.Error(codes.Internal, "positions read before opening obligations completed")
-	}
-	p.positionsRead.Store(true)
-	return p.sdkPeer.ListPositions(ctx, request)
+func (p *snapshotQueryPeer) ListOrders(context.Context, *pb.ListOrdersRequest) (*pb.ListOrdersResponse, error) {
+	p.legacy.Add(1)
+	return nil, status.Error(codes.Internal, "superseded order read")
+}
+
+func (p *snapshotQueryPeer) ListPositions(context.Context, *pb.ListPositionsRequest) (*pb.ListPositionsResponse, error) {
+	p.legacy.Add(1)
+	return nil, status.Error(codes.Internal, "superseded position read")
 }
 
 func healthyMarket(symbol string) *pb.GetMarketResponse {
@@ -98,22 +91,29 @@ func healthyMarket(symbol string) *pb.GetMarketResponse {
 
 var testScope = Scope{UserID: 10001, FundID: 10001, Symbol: "BTCUSDT"}
 
-func TestSnapshotOverlapsMarketAccountAndOrdersThenReadsPositions(t *testing.T) {
+func TestSnapshotReadsFundInOneCallAlongsideMarket(t *testing.T) {
 	t.Parallel()
 	peer := newSnapshotQueryPeer(false)
+	peer.openOrders = []*pb.OrderRow{{OrderId: 7, UserId: testScope.UserID, FundId: testScope.FundID, Symbol: testScope.Symbol, Price: "100", Quantity: 1}}
 	client := sdkClient(t, peer, nil)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	snapshot, err := client.readSDK(ctx, testScope)
-	if err != nil || snapshot == nil || !peer.ordersRead.Load() || !peer.positionsRead.Load() {
-		t.Fatalf("market, account and orders did not overlap, or positions preceded orders: %v", err)
+	if err != nil || snapshot == nil {
+		t.Fatalf("market and fund snapshot did not overlap: %v", err)
+	}
+	if got := peer.legacy.Load(); got != 0 {
+		t.Fatalf("observation still made %d per-part fund calls", got)
+	}
+	if snapshot.Account.GetUserId() != testScope.UserID || len(snapshot.Orders) != 1 || snapshot.Orders[0].GetOrderId() != 7 {
+		t.Fatalf("fund snapshot not carried into the observation: %+v", snapshot)
 	}
 	if snapshot.ReadAt.Before(snapshot.StartedAt) || snapshot.StartedAt.IsZero() {
-		t.Fatal("concurrent observation lost its original freshness interval")
+		t.Fatal("observation lost its original freshness interval")
 	}
 }
 
-func TestSnapshotReadFailureCancelsAndJoinsOtherReadsBeforeReturning(t *testing.T) {
+func TestSnapshotReadFailureCancelsAndJoinsOtherReadBeforeReturning(t *testing.T) {
 	t.Parallel()
 	peer := newSnapshotQueryPeer(true)
 	client := sdkClient(t, peer, nil)
@@ -121,17 +121,37 @@ func TestSnapshotReadFailureCancelsAndJoinsOtherReadsBeforeReturning(t *testing.
 		t.Fatalf("market failure lost: %v", err)
 	}
 	// The server observes the cancellation asynchronously.
-	for deadline := time.Now().Add(time.Second); peer.stopped.Load() != 3; {
+	for deadline := time.Now().Add(time.Second); peer.stopped.Load() != 2; {
 		if time.Now().After(deadline) {
-			t.Fatalf("failed observation left %d of 3 sibling reads running", 3-peer.stopped.Load())
+			t.Fatal("failed observation left the fund snapshot read running")
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if peer.positionsRead.Load() {
-		t.Fatal("failed observation continued to read positions")
-	}
 	if _, ok := client.cachedMarket(testScope.Symbol); ok {
 		t.Fatal("failed market read was cached")
+	}
+}
+
+func TestSnapshotRejectsFundRowsOutsideScope(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"order_symbol", "order_fund", "position_fund"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			peer := &countingMarketPeer{}
+			row := &pb.OrderRow{OrderId: 1, UserId: testScope.UserID, FundId: testScope.FundID, Symbol: testScope.Symbol, Price: "100", Quantity: 1}
+			peer.openOrders = []*pb.OrderRow{row}
+			switch kind {
+			case "position_fund":
+				peer.wrongFund = true
+			case "order_symbol":
+				row.Symbol = "ETHUSDT"
+			case "order_fund":
+				row.FundId++
+			}
+			if _, err := sdkClient(t, peer, nil).readSDK(t.Context(), testScope); !errors.Is(err, ErrInvalidSnapshot) {
+				t.Fatalf("%s outside the observed fund accepted: %v", kind, err)
+			}
+		})
 	}
 }
 

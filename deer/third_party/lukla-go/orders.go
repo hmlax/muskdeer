@@ -4,6 +4,9 @@ import pb "gitlab.com/himalaya/lukla-go/pb"
 
 // OpenPositionInput builds pb.OpenPositionRequest for OpenPosition / OpenPositionStream.
 type OpenPositionInput struct {
+	RequestID  string
+	MarginRate *string
+
 	UserID          int64
 	FundID          int64
 	Symbol          string
@@ -24,6 +27,9 @@ type OpenPositionInput struct {
 
 func (in OpenPositionInput) Proto() *pb.OpenPositionRequest {
 	return &pb.OpenPositionRequest{
+		RequestId:  in.RequestID,
+		MarginRate: in.MarginRate,
+
 		UserId:          in.UserID,
 		FundId:          in.FundID,
 		Symbol:          in.Symbol,
@@ -45,6 +51,9 @@ func (in OpenPositionInput) Proto() *pb.OpenPositionRequest {
 
 // PlaceInput builds pb.PlaceRequest for Place / PlaceStream.
 type PlaceInput struct {
+	RequestID  string
+	MarginRate *string
+
 	UserID       int64
 	FundID       int64
 	Symbol       string
@@ -63,6 +72,9 @@ type PlaceInput struct {
 
 func (in PlaceInput) Proto() *pb.PlaceRequest {
 	return &pb.PlaceRequest{
+		RequestId:  in.RequestID,
+		MarginRate: in.MarginRate,
+
 		UserId:       in.UserID,
 		FundId:       in.FundID,
 		Symbol:       in.Symbol,
@@ -82,6 +94,10 @@ func (in PlaceInput) Proto() *pb.PlaceRequest {
 
 // ClosePositionInput builds pb.ClosePositionRequest for ClosePosition / ClosePositionStream.
 type ClosePositionInput struct {
+	RequestID       string
+	MakerFeeRatePpm *int64
+	TakerFeeRatePpm *int64
+
 	UserID      int64
 	FundID      int64
 	Symbol      string
@@ -96,6 +112,10 @@ type ClosePositionInput struct {
 
 func (in ClosePositionInput) Proto() *pb.ClosePositionRequest {
 	return &pb.ClosePositionRequest{
+		RequestId:       in.RequestID,
+		MakerFeeRatePpm: in.MakerFeeRatePpm,
+		TakerFeeRatePpm: in.TakerFeeRatePpm,
+
 		UserId:      in.UserID,
 		FundId:      in.FundID,
 		Symbol:      in.Symbol,

@@ -18,34 +18,39 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Order_Ping_FullMethodName                 = "/orderservice.Order/Ping"
-	Order_PingStream_FullMethodName           = "/orderservice.Order/PingStream"
-	Order_GetAccount_FullMethodName           = "/orderservice.Order/GetAccount"
-	Order_SetPositionMode_FullMethodName      = "/orderservice.Order/SetPositionMode"
-	Order_Deposit_FullMethodName              = "/orderservice.Order/Deposit"
-	Order_TransferIn_FullMethodName           = "/orderservice.Order/TransferIn"
-	Order_TransferOut_FullMethodName          = "/orderservice.Order/TransferOut"
-	Order_TransferInStream_FullMethodName     = "/orderservice.Order/TransferInStream"
-	Order_TransferOutStream_FullMethodName    = "/orderservice.Order/TransferOutStream"
-	Order_ListPositions_FullMethodName        = "/orderservice.Order/ListPositions"
-	Order_ListBills_FullMethodName            = "/orderservice.Order/ListBills"
-	Order_ListOrders_FullMethodName           = "/orderservice.Order/ListOrders"
-	Order_ListDeals_FullMethodName            = "/orderservice.Order/ListDeals"
-	Order_OpenPosition_FullMethodName         = "/orderservice.Order/OpenPosition"
-	Order_Place_FullMethodName                = "/orderservice.Order/Place"
-	Order_PlaceStream_FullMethodName          = "/orderservice.Order/PlaceStream"
-	Order_ClosePosition_FullMethodName        = "/orderservice.Order/ClosePosition"
-	Order_OpenPositionStream_FullMethodName   = "/orderservice.Order/OpenPositionStream"
-	Order_ClosePositionStream_FullMethodName  = "/orderservice.Order/ClosePositionStream"
-	Order_CancelOrder_FullMethodName          = "/orderservice.Order/CancelOrder"
-	Order_CancelOrderStream_FullMethodName    = "/orderservice.Order/CancelOrderStream"
-	Order_WashTrade_FullMethodName            = "/orderservice.Order/WashTrade"
-	Order_GetMarket_FullMethodName            = "/orderservice.Order/GetMarket"
-	Order_ListMarkets_FullMethodName          = "/orderservice.Order/ListMarkets"
-	Order_LoadMarketFromConfig_FullMethodName = "/orderservice.Order/LoadMarketFromConfig"
-	Order_AppendMargin_FullMethodName         = "/orderservice.Order/AppendMargin"
-	Order_ReleaseMargin_FullMethodName        = "/orderservice.Order/ReleaseMargin"
-	Order_AdjustLeverage_FullMethodName       = "/orderservice.Order/AdjustLeverage"
+	Order_Ping_FullMethodName                         = "/orderservice.Order/Ping"
+	Order_PingStream_FullMethodName                   = "/orderservice.Order/PingStream"
+	Order_GetAccount_FullMethodName                   = "/orderservice.Order/GetAccount"
+	Order_GetFundSnapshot_FullMethodName              = "/orderservice.Order/GetFundSnapshot"
+	Order_SetPositionMode_FullMethodName              = "/orderservice.Order/SetPositionMode"
+	Order_Deposit_FullMethodName                      = "/orderservice.Order/Deposit"
+	Order_TransferIn_FullMethodName                   = "/orderservice.Order/TransferIn"
+	Order_TransferOut_FullMethodName                  = "/orderservice.Order/TransferOut"
+	Order_TransferInStream_FullMethodName             = "/orderservice.Order/TransferInStream"
+	Order_TransferOutStream_FullMethodName            = "/orderservice.Order/TransferOutStream"
+	Order_ListPositions_FullMethodName                = "/orderservice.Order/ListPositions"
+	Order_ListBills_FullMethodName                    = "/orderservice.Order/ListBills"
+	Order_ListOrders_FullMethodName                   = "/orderservice.Order/ListOrders"
+	Order_QueryOrderOutcome_FullMethodName            = "/orderservice.Order/QueryOrderOutcome"
+	Order_GetTradingSnapshot_FullMethodName           = "/orderservice.Order/GetTradingSnapshot"
+	Order_PublishConditionNotification_FullMethodName = "/orderservice.Order/PublishConditionNotification"
+	Order_ListConditionNotifications_FullMethodName   = "/orderservice.Order/ListConditionNotifications"
+	Order_ListDeals_FullMethodName                    = "/orderservice.Order/ListDeals"
+	Order_OpenPosition_FullMethodName                 = "/orderservice.Order/OpenPosition"
+	Order_Place_FullMethodName                        = "/orderservice.Order/Place"
+	Order_PlaceStream_FullMethodName                  = "/orderservice.Order/PlaceStream"
+	Order_ClosePosition_FullMethodName                = "/orderservice.Order/ClosePosition"
+	Order_OpenPositionStream_FullMethodName           = "/orderservice.Order/OpenPositionStream"
+	Order_ClosePositionStream_FullMethodName          = "/orderservice.Order/ClosePositionStream"
+	Order_CancelOrder_FullMethodName                  = "/orderservice.Order/CancelOrder"
+	Order_CancelOrderStream_FullMethodName            = "/orderservice.Order/CancelOrderStream"
+	Order_WashTrade_FullMethodName                    = "/orderservice.Order/WashTrade"
+	Order_GetMarket_FullMethodName                    = "/orderservice.Order/GetMarket"
+	Order_ListMarkets_FullMethodName                  = "/orderservice.Order/ListMarkets"
+	Order_LoadMarketFromConfig_FullMethodName         = "/orderservice.Order/LoadMarketFromConfig"
+	Order_AppendMargin_FullMethodName                 = "/orderservice.Order/AppendMargin"
+	Order_ReleaseMargin_FullMethodName                = "/orderservice.Order/ReleaseMargin"
+	Order_AdjustLeverage_FullMethodName               = "/orderservice.Order/AdjustLeverage"
 )
 
 // OrderClient is the client API for Order service.
@@ -56,6 +61,8 @@ type OrderClient interface {
 	// / Same payload as unary `Ping`, over a persistent bidi stream (one `PingResponse` per `PingRequest`).
 	PingStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[PingRequest, PingResponse], error)
 	GetAccount(ctx context.Context, in *GetAccountRequest, opts ...grpc.CallOption) (*GetAccountResponse, error)
+	// Read-only live view; uses the same fund ownership checks as GetAccount.
+	GetFundSnapshot(ctx context.Context, in *GetFundSnapshotRequest, opts ...grpc.CallOption) (*GetFundSnapshotResponse, error)
 	// / Allowed only when user has **no** open cross-margin positions (`POSITION_TYPE_CROSS`, size≠0).
 	SetPositionMode(ctx context.Context, in *SetPositionModeRequest, opts ...grpc.CallOption) (*SetPositionModeResponse, error)
 	Deposit(ctx context.Context, in *AmountRequest, opts ...grpc.CallOption) (*Empty, error)
@@ -66,6 +73,10 @@ type OrderClient interface {
 	ListPositions(ctx context.Context, in *ListPositionsRequest, opts ...grpc.CallOption) (*ListPositionsResponse, error)
 	ListBills(ctx context.Context, in *ListBillsRequest, opts ...grpc.CallOption) (*ListBillsResponse, error)
 	ListOrders(ctx context.Context, in *ListOrdersRequest, opts ...grpc.CallOption) (*ListOrdersResponse, error)
+	QueryOrderOutcome(ctx context.Context, in *QueryOrderOutcomeRequest, opts ...grpc.CallOption) (*QueryOrderOutcomeResponse, error)
+	GetTradingSnapshot(ctx context.Context, in *TradingSnapshotRequest, opts ...grpc.CallOption) (*TradingSnapshotResponse, error)
+	PublishConditionNotification(ctx context.Context, in *PublishConditionNotificationRequest, opts ...grpc.CallOption) (*PublishConditionNotificationResponse, error)
+	ListConditionNotifications(ctx context.Context, in *ListConditionNotificationsRequest, opts ...grpc.CallOption) (*ListConditionNotificationsResponse, error)
 	ListDeals(ctx context.Context, in *ListDealsRequest, opts ...grpc.CallOption) (*ListDealsResponse, error)
 	OpenPosition(ctx context.Context, in *OpenPositionRequest, opts ...grpc.CallOption) (*PlaceOrderResponse, error)
 	// / Unified place: `side` buy/sell + optional `reduce_only` (no separate open/close).
@@ -126,6 +137,16 @@ func (c *orderClient) GetAccount(ctx context.Context, in *GetAccountRequest, opt
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetAccountResponse)
 	err := c.cc.Invoke(ctx, Order_GetAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *orderClient) GetFundSnapshot(ctx context.Context, in *GetFundSnapshotRequest, opts ...grpc.CallOption) (*GetFundSnapshotResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetFundSnapshotResponse)
+	err := c.cc.Invoke(ctx, Order_GetFundSnapshot_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -222,6 +243,46 @@ func (c *orderClient) ListOrders(ctx context.Context, in *ListOrdersRequest, opt
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListOrdersResponse)
 	err := c.cc.Invoke(ctx, Order_ListOrders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *orderClient) QueryOrderOutcome(ctx context.Context, in *QueryOrderOutcomeRequest, opts ...grpc.CallOption) (*QueryOrderOutcomeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryOrderOutcomeResponse)
+	err := c.cc.Invoke(ctx, Order_QueryOrderOutcome_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *orderClient) GetTradingSnapshot(ctx context.Context, in *TradingSnapshotRequest, opts ...grpc.CallOption) (*TradingSnapshotResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TradingSnapshotResponse)
+	err := c.cc.Invoke(ctx, Order_GetTradingSnapshot_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *orderClient) PublishConditionNotification(ctx context.Context, in *PublishConditionNotificationRequest, opts ...grpc.CallOption) (*PublishConditionNotificationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublishConditionNotificationResponse)
+	err := c.cc.Invoke(ctx, Order_PublishConditionNotification_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *orderClient) ListConditionNotifications(ctx context.Context, in *ListConditionNotificationsRequest, opts ...grpc.CallOption) (*ListConditionNotificationsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListConditionNotificationsResponse)
+	err := c.cc.Invoke(ctx, Order_ListConditionNotifications_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -417,6 +478,8 @@ type OrderServer interface {
 	// / Same payload as unary `Ping`, over a persistent bidi stream (one `PingResponse` per `PingRequest`).
 	PingStream(grpc.BidiStreamingServer[PingRequest, PingResponse]) error
 	GetAccount(context.Context, *GetAccountRequest) (*GetAccountResponse, error)
+	// Read-only live view; uses the same fund ownership checks as GetAccount.
+	GetFundSnapshot(context.Context, *GetFundSnapshotRequest) (*GetFundSnapshotResponse, error)
 	// / Allowed only when user has **no** open cross-margin positions (`POSITION_TYPE_CROSS`, size≠0).
 	SetPositionMode(context.Context, *SetPositionModeRequest) (*SetPositionModeResponse, error)
 	Deposit(context.Context, *AmountRequest) (*Empty, error)
@@ -427,6 +490,10 @@ type OrderServer interface {
 	ListPositions(context.Context, *ListPositionsRequest) (*ListPositionsResponse, error)
 	ListBills(context.Context, *ListBillsRequest) (*ListBillsResponse, error)
 	ListOrders(context.Context, *ListOrdersRequest) (*ListOrdersResponse, error)
+	QueryOrderOutcome(context.Context, *QueryOrderOutcomeRequest) (*QueryOrderOutcomeResponse, error)
+	GetTradingSnapshot(context.Context, *TradingSnapshotRequest) (*TradingSnapshotResponse, error)
+	PublishConditionNotification(context.Context, *PublishConditionNotificationRequest) (*PublishConditionNotificationResponse, error)
+	ListConditionNotifications(context.Context, *ListConditionNotificationsRequest) (*ListConditionNotificationsResponse, error)
 	ListDeals(context.Context, *ListDealsRequest) (*ListDealsResponse, error)
 	OpenPosition(context.Context, *OpenPositionRequest) (*PlaceOrderResponse, error)
 	// / Unified place: `side` buy/sell + optional `reduce_only` (no separate open/close).
@@ -469,6 +536,9 @@ func (UnimplementedOrderServer) PingStream(grpc.BidiStreamingServer[PingRequest,
 func (UnimplementedOrderServer) GetAccount(context.Context, *GetAccountRequest) (*GetAccountResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetAccount not implemented")
 }
+func (UnimplementedOrderServer) GetFundSnapshot(context.Context, *GetFundSnapshotRequest) (*GetFundSnapshotResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetFundSnapshot not implemented")
+}
 func (UnimplementedOrderServer) SetPositionMode(context.Context, *SetPositionModeRequest) (*SetPositionModeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetPositionMode not implemented")
 }
@@ -495,6 +565,18 @@ func (UnimplementedOrderServer) ListBills(context.Context, *ListBillsRequest) (*
 }
 func (UnimplementedOrderServer) ListOrders(context.Context, *ListOrdersRequest) (*ListOrdersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListOrders not implemented")
+}
+func (UnimplementedOrderServer) QueryOrderOutcome(context.Context, *QueryOrderOutcomeRequest) (*QueryOrderOutcomeResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryOrderOutcome not implemented")
+}
+func (UnimplementedOrderServer) GetTradingSnapshot(context.Context, *TradingSnapshotRequest) (*TradingSnapshotResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetTradingSnapshot not implemented")
+}
+func (UnimplementedOrderServer) PublishConditionNotification(context.Context, *PublishConditionNotificationRequest) (*PublishConditionNotificationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PublishConditionNotification not implemented")
+}
+func (UnimplementedOrderServer) ListConditionNotifications(context.Context, *ListConditionNotificationsRequest) (*ListConditionNotificationsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListConditionNotifications not implemented")
 }
 func (UnimplementedOrderServer) ListDeals(context.Context, *ListDealsRequest) (*ListDealsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListDeals not implemented")
@@ -604,6 +686,24 @@ func _Order_GetAccount_Handler(srv interface{}, ctx context.Context, dec func(in
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OrderServer).GetAccount(ctx, req.(*GetAccountRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Order_GetFundSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetFundSnapshotRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OrderServer).GetFundSnapshot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Order_GetFundSnapshot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OrderServer).GetFundSnapshot(ctx, req.(*GetFundSnapshotRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -744,6 +844,78 @@ func _Order_ListOrders_Handler(srv interface{}, ctx context.Context, dec func(in
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OrderServer).ListOrders(ctx, req.(*ListOrdersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Order_QueryOrderOutcome_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryOrderOutcomeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OrderServer).QueryOrderOutcome(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Order_QueryOrderOutcome_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OrderServer).QueryOrderOutcome(ctx, req.(*QueryOrderOutcomeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Order_GetTradingSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TradingSnapshotRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OrderServer).GetTradingSnapshot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Order_GetTradingSnapshot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OrderServer).GetTradingSnapshot(ctx, req.(*TradingSnapshotRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Order_PublishConditionNotification_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PublishConditionNotificationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OrderServer).PublishConditionNotification(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Order_PublishConditionNotification_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OrderServer).PublishConditionNotification(ctx, req.(*PublishConditionNotificationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Order_ListConditionNotifications_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListConditionNotificationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OrderServer).ListConditionNotifications(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Order_ListConditionNotifications_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OrderServer).ListConditionNotifications(ctx, req.(*ListConditionNotificationsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -975,6 +1147,10 @@ var Order_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Order_GetAccount_Handler,
 		},
 		{
+			MethodName: "GetFundSnapshot",
+			Handler:    _Order_GetFundSnapshot_Handler,
+		},
+		{
 			MethodName: "SetPositionMode",
 			Handler:    _Order_SetPositionMode_Handler,
 		},
@@ -1001,6 +1177,22 @@ var Order_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListOrders",
 			Handler:    _Order_ListOrders_Handler,
+		},
+		{
+			MethodName: "QueryOrderOutcome",
+			Handler:    _Order_QueryOrderOutcome_Handler,
+		},
+		{
+			MethodName: "GetTradingSnapshot",
+			Handler:    _Order_GetTradingSnapshot_Handler,
+		},
+		{
+			MethodName: "PublishConditionNotification",
+			Handler:    _Order_PublishConditionNotification_Handler,
+		},
+		{
+			MethodName: "ListConditionNotifications",
+			Handler:    _Order_ListConditionNotifications_Handler,
 		},
 		{
 			MethodName: "ListDeals",

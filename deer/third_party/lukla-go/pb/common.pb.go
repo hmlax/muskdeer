@@ -832,6 +832,59 @@ func (x *PingResponse) GetStatus() string {
 	return ""
 }
 
+// Exact initial-margin fraction; legacy leverage L corresponds to 1/L.
+type MarginRatio struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Numerator     uint64                 `protobuf:"varint,1,opt,name=numerator,proto3" json:"numerator,omitempty"`
+	Denominator   uint64                 `protobuf:"varint,2,opt,name=denominator,proto3" json:"denominator,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MarginRatio) Reset() {
+	*x = MarginRatio{}
+	mi := &file_common_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarginRatio) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarginRatio) ProtoMessage() {}
+
+func (x *MarginRatio) ProtoReflect() protoreflect.Message {
+	mi := &file_common_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarginRatio.ProtoReflect.Descriptor instead.
+func (*MarginRatio) Descriptor() ([]byte, []int) {
+	return file_common_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *MarginRatio) GetNumerator() uint64 {
+	if x != nil {
+		return x.Numerator
+	}
+	return 0
+}
+
+func (x *MarginRatio) GetDenominator() uint64 {
+	if x != nil {
+		return x.Denominator
+	}
+	return 0
+}
+
 var File_common_proto protoreflect.FileDescriptor
 
 const file_common_proto_rawDesc = "" +
@@ -840,7 +893,10 @@ const file_common_proto_rawDesc = "" +
 	"\x05Empty\"\r\n" +
 	"\vPingRequest\"&\n" +
 	"\fPingResponse\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status*^\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\"M\n" +
+	"\vMarginRatio\x12\x1c\n" +
+	"\tnumerator\x18\x01 \x01(\x04R\tnumerator\x12 \n" +
+	"\vdenominator\x18\x02 \x01(\x04R\vdenominator*^\n" +
 	"\fPositionType\x12\x19\n" +
 	"\x15POSITION_TYPE_UNKNOWN\x10\x00\x12\x1a\n" +
 	"\x16POSITION_TYPE_ISOLATED\x10\x01\x12\x17\n" +
@@ -937,7 +993,7 @@ func file_common_proto_rawDescGZIP() []byte {
 }
 
 var file_common_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
-var file_common_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_common_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_common_proto_goTypes = []any{
 	(PositionType)(0),        // 0: orderservice.PositionType
 	(PositionDirection)(0),   // 1: orderservice.PositionDirection
@@ -954,6 +1010,7 @@ var file_common_proto_goTypes = []any{
 	(*Empty)(nil),            // 12: orderservice.Empty
 	(*PingRequest)(nil),      // 13: orderservice.PingRequest
 	(*PingResponse)(nil),     // 14: orderservice.PingResponse
+	(*MarginRatio)(nil),      // 15: orderservice.MarginRatio
 }
 var file_common_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -974,7 +1031,7 @@ func file_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_common_proto_rawDesc), len(file_common_proto_rawDesc)),
 			NumEnums:      12,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

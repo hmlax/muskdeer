@@ -1,5 +1,11 @@
 # 当前进度
 
+## 2026-12-04 账户观察改用GetFundSnapshotForFund：源码验证
+
+- dw只读探针确认上游已提供GetFundSnapshot：中位62ms/P90 178ms，原两步179/352ms，持仓一致、挂单差异来自读取时刻不同。
+- deer/third_party/lukla-go同步为本机Himalaya SDK工作树原样副本（摘要50ee6c1bc7ac）；execution/adapters/himalaya readSDK改为GetFundSnapshotForFund∥GetMarket（未复用时）。测试桩（sdkPeer、撤单桩、deer/migrate nativeSDKFixture）增加GetFundSnapshot。
+- 测试：单次资金读取与行情并发且不再调用旧三接口、失败取消并等待、品种/资金不符拒绝；SDK自带测试、go test -race ./execution/... ./strategy/... ./deer/...、execution集成（-race）通过；deer/migrate venue集成除需Nacos的TestStrategyCommandsDiscoverTakeOverQuoteAndCompleteStop（测试资源只含Postgres，在nacos.New处失败、未到SDK调用）外通过；make contract-check通过，make lint 0新增。
+
 ## 2026-12-04 dw 账户观察两步读取发布
 
 - 07:21 UTC发布5d5fd86，仅execution变化，healthy、0重启。一轮开始到首笔发出中位265→163ms，读账户超时201→78/150秒，完成轮次增加约21%；源收到→发出耗时不变，补单发送位超期未下降（源窗口主要被顺序子波消耗）。详见docs/DW_DEPLOYMENT.md。

@@ -11,6 +11,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	// Advertise gzip response support without requiring compressed requests.
+	_ "google.golang.org/grpc/encoding/gzip"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
@@ -244,6 +246,17 @@ func (c *Client) WashTrade(ctx context.Context, req *pb.WashTradeRequest) (*pb.W
 func (c *Client) GetAccountForFund(ctx context.Context, userID, fundID int64) (*pb.GetAccountResponse, error) {
 	return call(c, ctx, func(ctx context.Context) (*pb.GetAccountResponse, error) {
 		return c.api.GetAccount(ctx, &pb.GetAccountRequest{
+			UserId: userID,
+			FundId: fundID,
+		})
+	})
+}
+
+// GetFundSnapshotForFund reads account amounts, active orders and active positions
+// for all markets of one fund in a single RPC. A zero fundID selects the default fund.
+func (c *Client) GetFundSnapshotForFund(ctx context.Context, userID, fundID int64) (*pb.GetFundSnapshotResponse, error) {
+	return call(c, ctx, func(ctx context.Context) (*pb.GetFundSnapshotResponse, error) {
+		return c.api.GetFundSnapshot(ctx, &pb.GetFundSnapshotRequest{
 			UserId: userID,
 			FundId: fundID,
 		})

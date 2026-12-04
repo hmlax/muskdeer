@@ -72,11 +72,11 @@ func (c *Client) readSDK(ctx context.Context, scope Scope) (*SDKSnapshot, error)
 	defer cancel()
 	started := time.Now()
 	market, reused := c.cachedMarket(scope.Symbol)
-	var account *pb.GetAccountResponse
-	var orders *pb.ListOrdersResponse
-	// Market rules, balances and opening obligations have no ordering
-	// dependency and share the original observation deadline. Failure cancels
-	// and joins every sibling and never starts the position query.
+	var fund *pb.GetFundSnapshotResponse
+	// One upstream call captures balances, active orders and positions under a
+	// single fund admission and snapshot, so orders and positions come from
+	// the same moment. Market rules are independent and share the deadline;
+	// either failure cancels and joins the other.
 	group, reads := errgroup.WithContext(op)
 	if !reused {
 		group.Go(func() error {
@@ -90,32 +90,22 @@ func (c *Client) readSDK(ctx context.Context, scope Scope) (*SDKSnapshot, error)
 	}
 	group.Go(func() error {
 		var err error
-		account, err = c.sdk.GetAccountForFund(reads, scope.UserID, scope.FundID)
-		return err
-	})
-	group.Go(func() error {
-		var err error
-		orders, err = c.sdk.ListOrdersForFund(reads, scope.UserID, scope.FundID, "")
+		fund, err = c.sdk.GetFundSnapshotForFund(reads, scope.UserID, scope.FundID)
 		return err
 	})
 	if err := group.Wait(); err != nil {
 		return nil, err
 	}
-	// Read opening obligations before positions: a fill between these queries
-	// remains conservatively covered by its preceding order observation.
-	positions, err := c.sdk.ListPositionsForFund(op, scope.UserID, scope.FundID)
-	if err != nil {
-		return nil, err
-	}
+	account := fund.GetAccount()
 	if market.GetMarket().GetSymbol() != scope.Symbol || account.GetUserId() != scope.UserID || account.GetFundId() != scope.FundID {
 		return nil, ErrInvalidSnapshot
 	}
-	for _, position := range positions.GetPositions() {
+	for _, position := range fund.GetPositions() {
 		if position.GetUserId() != scope.UserID || position.GetFundId() != scope.FundID {
 			return nil, ErrInvalidSnapshot
 		}
 	}
-	for _, order := range orders.GetOrders() {
+	for _, order := range fund.GetOrders() {
 		if order.GetUserId() != scope.UserID || order.GetFundId() != scope.FundID || order.GetSymbol() != scope.Symbol {
 			return nil, ErrInvalidSnapshot
 		}
@@ -123,8 +113,8 @@ func (c *Client) readSDK(ctx context.Context, scope Scope) (*SDKSnapshot, error)
 	return &SDKSnapshot{
 		Account:   account,
 		Market:    market,
-		Positions: positions.GetPositions(),
-		Orders:    orders.GetOrders(),
+		Positions: fund.GetPositions(),
+		Orders:    fund.GetOrders(),
 		StartedAt: started,
 		ReadAt:    time.Now(),
 	}, nil

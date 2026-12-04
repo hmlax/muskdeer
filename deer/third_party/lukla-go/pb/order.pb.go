@@ -20,6 +20,58 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ConditionTriggerResult int32
+
+const (
+	ConditionTriggerResult_CONDITION_TRIGGER_RESULT_UNSPECIFIED    ConditionTriggerResult = 0
+	ConditionTriggerResult_CONDITION_TRIGGER_RESULT_ORDER_ACCEPTED ConditionTriggerResult = 1
+	ConditionTriggerResult_CONDITION_TRIGGER_RESULT_ORDER_REJECTED ConditionTriggerResult = 2
+	ConditionTriggerResult_CONDITION_TRIGGER_RESULT_UNKNOWN        ConditionTriggerResult = 3
+)
+
+// Enum value maps for ConditionTriggerResult.
+var (
+	ConditionTriggerResult_name = map[int32]string{
+		0: "CONDITION_TRIGGER_RESULT_UNSPECIFIED",
+		1: "CONDITION_TRIGGER_RESULT_ORDER_ACCEPTED",
+		2: "CONDITION_TRIGGER_RESULT_ORDER_REJECTED",
+		3: "CONDITION_TRIGGER_RESULT_UNKNOWN",
+	}
+	ConditionTriggerResult_value = map[string]int32{
+		"CONDITION_TRIGGER_RESULT_UNSPECIFIED":    0,
+		"CONDITION_TRIGGER_RESULT_ORDER_ACCEPTED": 1,
+		"CONDITION_TRIGGER_RESULT_ORDER_REJECTED": 2,
+		"CONDITION_TRIGGER_RESULT_UNKNOWN":        3,
+	}
+)
+
+func (x ConditionTriggerResult) Enum() *ConditionTriggerResult {
+	p := new(ConditionTriggerResult)
+	*p = x
+	return p
+}
+
+func (x ConditionTriggerResult) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ConditionTriggerResult) Descriptor() protoreflect.EnumDescriptor {
+	return file_order_proto_enumTypes[0].Descriptor()
+}
+
+func (ConditionTriggerResult) Type() protoreflect.EnumType {
+	return &file_order_proto_enumTypes[0]
+}
+
+func (x ConditionTriggerResult) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ConditionTriggerResult.Descriptor instead.
+func (ConditionTriggerResult) EnumDescriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{0}
+}
+
 // Open / add to position: SIDE_BUY (1) = long, SIDE_SELL (2) = short.
 type OpenPositionRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
@@ -42,15 +94,18 @@ type OpenPositionRequest struct {
 	// Optional position id; empty means default net position id for symbol.
 	PositionId string `protobuf:"bytes,13,opt,name=position_id,json=positionId,proto3" json:"position_id,omitempty"` // position id
 	Amount     string `protobuf:"bytes,14,opt,name=amount,proto3" json:"amount,omitempty"`                           // amount
-	// / Client-supplied idempotency / correlation id (stored only, not sent to matching-engine).
+	// Optional correlation value, at most 64 bytes; repeated values create independent orders.
 	ClientId  string         `protobuf:"bytes,16,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
 	ExtraType OrderExtraType `protobuf:"varint,17,opt,name=extra_type,json=extraType,proto3,enum=orderservice.OrderExtraType" json:"extra_type,omitempty"`
 	// Required. Maker fee rate in parts per million (negative = rebate).
 	MakerFeeRatePpm int64 `protobuf:"varint,18,opt,name=maker_fee_rate_ppm,json=makerFeeRatePpm,proto3" json:"maker_fee_rate_ppm,omitempty"`
 	// Required. Taker fee rate in parts per million.
 	TakerFeeRatePpm int64 `protobuf:"varint,19,opt,name=taker_fee_rate_ppm,json=takerFeeRatePpm,proto3" json:"taker_fee_rate_ppm,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Explicit opt-in idempotency key; client_id stays correlation-only.
+	RequestId     string  `protobuf:"bytes,20,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	MarginRate    *string `protobuf:"bytes,21,opt,name=margin_rate,json=marginRate,proto3,oneof" json:"margin_rate,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OpenPositionRequest) Reset() {
@@ -202,6 +257,20 @@ func (x *OpenPositionRequest) GetTakerFeeRatePpm() int64 {
 	return 0
 }
 
+func (x *OpenPositionRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *OpenPositionRequest) GetMarginRate() string {
+	if x != nil && x.MarginRate != nil {
+		return *x.MarginRate
+	}
+	return ""
+}
+
 // Unified place: `side` is buy/sell; use `reduce_only` to close/reduce only (no open/close RPC).
 type PlaceRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
@@ -221,9 +290,12 @@ type PlaceRequest struct {
 	Leverage     int32        `protobuf:"varint,12,opt,name=leverage,proto3" json:"leverage,omitempty"`
 	PositionType PositionType `protobuf:"varint,13,opt,name=position_type,json=positionType,proto3,enum=orderservice.PositionType" json:"position_type,omitempty"`
 	// / Target position for reduce, or open routing (net / hedge). Empty → default per account mode.
-	PositionId    string         `protobuf:"bytes,14,opt,name=position_id,json=positionId,proto3" json:"position_id,omitempty"`
+	PositionId string `protobuf:"bytes,14,opt,name=position_id,json=positionId,proto3" json:"position_id,omitempty"`
+	// Optional correlation value, at most 64 bytes; no request deduplication.
 	ClientId      string         `protobuf:"bytes,16,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
 	ExtraType     OrderExtraType `protobuf:"varint,17,opt,name=extra_type,json=extraType,proto3,enum=orderservice.OrderExtraType" json:"extra_type,omitempty"`
+	RequestId     string         `protobuf:"bytes,18,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	MarginRate    *string        `protobuf:"bytes,19,opt,name=margin_rate,json=marginRate,proto3,oneof" json:"margin_rate,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -363,23 +435,41 @@ func (x *PlaceRequest) GetExtraType() OrderExtraType {
 	return OrderExtraType_ORDER_EXTRA_TYPE_NONE
 }
 
+func (x *PlaceRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *PlaceRequest) GetMarginRate() string {
+	if x != nil && x.MarginRate != nil {
+		return *x.MarginRate
+	}
+	return ""
+}
+
 // Close / reduce position: side is derived (long → sell, short → buy).
 type ClosePositionRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	UserId int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	// / Ledger fund account id. Omit or `0` → defaults to `user_id`.
-	FundId        int64          `protobuf:"varint,2,opt,name=fund_id,json=fundId,proto3" json:"fund_id,omitempty"`
-	Symbol        string         `protobuf:"bytes,3,opt,name=symbol,proto3" json:"symbol,omitempty"`
-	OrderKind     OrderKind      `protobuf:"varint,4,opt,name=order_kind,json=orderKind,proto3,enum=orderservice.OrderKind" json:"order_kind,omitempty"`
-	Price         string         `protobuf:"bytes,5,opt,name=price,proto3" json:"price,omitempty"`
-	Quantity      string         `protobuf:"bytes,6,opt,name=quantity,proto3" json:"quantity,omitempty"`
-	TimeInForce   TimeInForce    `protobuf:"varint,7,opt,name=time_in_force,json=timeInForce,proto3,enum=orderservice.TimeInForce" json:"time_in_force,omitempty"`
-	GtdExpiry     uint64         `protobuf:"varint,8,opt,name=gtd_expiry,json=gtdExpiry,proto3" json:"gtd_expiry,omitempty"`
-	PositionId    string         `protobuf:"bytes,10,opt,name=position_id,json=positionId,proto3" json:"position_id,omitempty"`
-	ClientId      string         `protobuf:"bytes,12,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
-	ExtraType     OrderExtraType `protobuf:"varint,13,opt,name=extra_type,json=extraType,proto3,enum=orderservice.OrderExtraType" json:"extra_type,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	FundId      int64       `protobuf:"varint,2,opt,name=fund_id,json=fundId,proto3" json:"fund_id,omitempty"`
+	Symbol      string      `protobuf:"bytes,3,opt,name=symbol,proto3" json:"symbol,omitempty"`
+	OrderKind   OrderKind   `protobuf:"varint,4,opt,name=order_kind,json=orderKind,proto3,enum=orderservice.OrderKind" json:"order_kind,omitempty"`
+	Price       string      `protobuf:"bytes,5,opt,name=price,proto3" json:"price,omitempty"`
+	Quantity    string      `protobuf:"bytes,6,opt,name=quantity,proto3" json:"quantity,omitempty"`
+	TimeInForce TimeInForce `protobuf:"varint,7,opt,name=time_in_force,json=timeInForce,proto3,enum=orderservice.TimeInForce" json:"time_in_force,omitempty"`
+	GtdExpiry   uint64      `protobuf:"varint,8,opt,name=gtd_expiry,json=gtdExpiry,proto3" json:"gtd_expiry,omitempty"`
+	PositionId  string      `protobuf:"bytes,10,opt,name=position_id,json=positionId,proto3" json:"position_id,omitempty"`
+	// Optional correlation value, at most 64 bytes; no request deduplication.
+	ClientId        string         `protobuf:"bytes,12,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	ExtraType       OrderExtraType `protobuf:"varint,13,opt,name=extra_type,json=extraType,proto3,enum=orderservice.OrderExtraType" json:"extra_type,omitempty"`
+	MakerFeeRatePpm *int64         `protobuf:"varint,14,opt,name=maker_fee_rate_ppm,json=makerFeeRatePpm,proto3,oneof" json:"maker_fee_rate_ppm,omitempty"`
+	TakerFeeRatePpm *int64         `protobuf:"varint,15,opt,name=taker_fee_rate_ppm,json=takerFeeRatePpm,proto3,oneof" json:"taker_fee_rate_ppm,omitempty"`
+	RequestId       string         `protobuf:"bytes,16,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ClosePositionRequest) Reset() {
@@ -489,17 +579,41 @@ func (x *ClosePositionRequest) GetExtraType() OrderExtraType {
 	return OrderExtraType_ORDER_EXTRA_TYPE_NONE
 }
 
+func (x *ClosePositionRequest) GetMakerFeeRatePpm() int64 {
+	if x != nil && x.MakerFeeRatePpm != nil {
+		return *x.MakerFeeRatePpm
+	}
+	return 0
+}
+
+func (x *ClosePositionRequest) GetTakerFeeRatePpm() int64 {
+	if x != nil && x.TakerFeeRatePpm != nil {
+		return *x.TakerFeeRatePpm
+	}
+	return 0
+}
+
+func (x *ClosePositionRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
 type Deal struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TradeId       string                 `protobuf:"bytes,1,opt,name=trade_id,json=tradeId,proto3" json:"trade_id,omitempty"`
-	Price         string                 `protobuf:"bytes,2,opt,name=price,proto3" json:"price,omitempty"`
-	Quantity      uint64                 `protobuf:"varint,3,opt,name=quantity,proto3" json:"quantity,omitempty"`
-	MakerOrderId  uint64                 `protobuf:"varint,4,opt,name=maker_order_id,json=makerOrderId,proto3" json:"maker_order_id,omitempty"`
-	TakerOrderId  uint64                 `protobuf:"varint,5,opt,name=taker_order_id,json=takerOrderId,proto3" json:"taker_order_id,omitempty"`
-	MakerFee      int64                  `protobuf:"varint,6,opt,name=maker_fee,json=makerFee,proto3" json:"maker_fee,omitempty"`
-	TakerFee      int64                  `protobuf:"varint,7,opt,name=taker_fee,json=takerFee,proto3" json:"taker_fee,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	TradeId      string                 `protobuf:"bytes,1,opt,name=trade_id,json=tradeId,proto3" json:"trade_id,omitempty"`
+	Price        string                 `protobuf:"bytes,2,opt,name=price,proto3" json:"price,omitempty"`
+	Quantity     uint64                 `protobuf:"varint,3,opt,name=quantity,proto3" json:"quantity,omitempty"`
+	MakerOrderId uint64                 `protobuf:"varint,4,opt,name=maker_order_id,json=makerOrderId,proto3" json:"maker_order_id,omitempty"`
+	TakerOrderId uint64                 `protobuf:"varint,5,opt,name=taker_order_id,json=takerOrderId,proto3" json:"taker_order_id,omitempty"`
+	MakerFee     int64                  `protobuf:"varint,6,opt,name=maker_fee,json=makerFee,proto3" json:"maker_fee,omitempty"`
+	TakerFee     int64                  `protobuf:"varint,7,opt,name=taker_fee,json=takerFee,proto3" json:"taker_fee,omitempty"`
+	// This order's fee at its locked rate; settlement is asynchronous.
+	CalculatedUserFee string `protobuf:"bytes,8,opt,name=calculated_user_fee,json=calculatedUserFee,proto3" json:"calculated_user_fee,omitempty"`
+	FeeStatus         string `protobuf:"bytes,9,opt,name=fee_status,json=feeStatus,proto3" json:"fee_status,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Deal) Reset() {
@@ -579,6 +693,20 @@ func (x *Deal) GetTakerFee() int64 {
 		return x.TakerFee
 	}
 	return 0
+}
+
+func (x *Deal) GetCalculatedUserFee() string {
+	if x != nil {
+		return x.CalculatedUserFee
+	}
+	return ""
+}
+
+func (x *Deal) GetFeeStatus() string {
+	if x != nil {
+		return x.FeeStatus
+	}
+	return ""
 }
 
 type PlaceOrderResponse struct {
@@ -827,6 +955,7 @@ type ListOrdersRequest struct {
 	History       bool                `protobuf:"varint,4,opt,name=history,proto3" json:"history,omitempty"`
 	Limit         uint32              `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
 	Before        *OrderHistoryCursor `protobuf:"bytes,6,opt,name=before,proto3" json:"before,omitempty"`
+	ClientId      *string             `protobuf:"bytes,7,opt,name=client_id,json=clientId,proto3,oneof" json:"client_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -903,6 +1032,13 @@ func (x *ListOrdersRequest) GetBefore() *OrderHistoryCursor {
 	return nil
 }
 
+func (x *ListOrdersRequest) GetClientId() string {
+	if x != nil && x.ClientId != nil {
+		return *x.ClientId
+	}
+	return ""
+}
+
 type OrderHistoryCursor struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OrderId       uint64                 `protobuf:"varint,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
@@ -977,6 +1113,7 @@ type OrderRow struct {
 	ClientId          string                 `protobuf:"bytes,26,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
 	ExtraType         OrderExtraType         `protobuf:"varint,27,opt,name=extra_type,json=extraType,proto3,enum=orderservice.OrderExtraType" json:"extra_type,omitempty"`
 	CancelType        OrderCancelType        `protobuf:"varint,28,opt,name=cancel_type,json=cancelType,proto3,enum=orderservice.OrderCancelType" json:"cancel_type,omitempty"`
+	MarginRatio       *MarginRatio           `protobuf:"bytes,29,opt,name=margin_ratio,json=marginRatio,proto3" json:"margin_ratio,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -1205,6 +1342,13 @@ func (x *OrderRow) GetCancelType() OrderCancelType {
 		return x.CancelType
 	}
 	return OrderCancelType_ORDER_CANCEL_TYPE_NONE
+}
+
+func (x *OrderRow) GetMarginRatio() *MarginRatio {
+	if x != nil {
+		return x.MarginRatio
+	}
+	return nil
 }
 
 type ListOrdersResponse struct {
@@ -1619,11 +1763,995 @@ func (x *ListDealsResponse) GetDeals() []*DealRow {
 	return nil
 }
 
+// Evidence certainty is independent of the order's fill/settlement status.
+type QueryOrderOutcomeRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	UserId          int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	FundId          int64                  `protobuf:"varint,2,opt,name=fund_id,json=fundId,proto3" json:"fund_id,omitempty"`
+	Symbol          string                 `protobuf:"bytes,3,opt,name=symbol,proto3" json:"symbol,omitempty"`
+	ClientId        string                 `protobuf:"bytes,4,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	RequestId       string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Limit           uint32                 `protobuf:"varint,6,opt,name=limit,proto3" json:"limit,omitempty"`
+	BeforeAttemptId string                 `protobuf:"bytes,7,opt,name=before_attempt_id,json=beforeAttemptId,proto3" json:"before_attempt_id,omitempty"`
+	OrdersBefore    *OrderHistoryCursor    `protobuf:"bytes,8,opt,name=orders_before,json=ordersBefore,proto3" json:"orders_before,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *QueryOrderOutcomeRequest) Reset() {
+	*x = QueryOrderOutcomeRequest{}
+	mi := &file_order_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryOrderOutcomeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryOrderOutcomeRequest) ProtoMessage() {}
+
+func (x *QueryOrderOutcomeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryOrderOutcomeRequest.ProtoReflect.Descriptor instead.
+func (*QueryOrderOutcomeRequest) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *QueryOrderOutcomeRequest) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
+}
+
+func (x *QueryOrderOutcomeRequest) GetFundId() int64 {
+	if x != nil {
+		return x.FundId
+	}
+	return 0
+}
+
+func (x *QueryOrderOutcomeRequest) GetSymbol() string {
+	if x != nil {
+		return x.Symbol
+	}
+	return ""
+}
+
+func (x *QueryOrderOutcomeRequest) GetClientId() string {
+	if x != nil {
+		return x.ClientId
+	}
+	return ""
+}
+
+func (x *QueryOrderOutcomeRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *QueryOrderOutcomeRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *QueryOrderOutcomeRequest) GetBeforeAttemptId() string {
+	if x != nil {
+		return x.BeforeAttemptId
+	}
+	return ""
+}
+
+func (x *QueryOrderOutcomeRequest) GetOrdersBefore() *OrderHistoryCursor {
+	if x != nil {
+		return x.OrdersBefore
+	}
+	return nil
+}
+
+type OrderAdmissionEvidence struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AttemptId     string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	OrderId       uint64                 `protobuf:"varint,3,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	Response      *PlaceOrderResponse    `protobuf:"bytes,5,opt,name=response,proto3" json:"response,omitempty"`
+	GrpcCode      int32                  `protobuf:"varint,6,opt,name=grpc_code,json=grpcCode,proto3" json:"grpc_code,omitempty"`
+	Error         string                 `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	CreatedAtMs   uint64                 `protobuf:"varint,8,opt,name=created_at_ms,json=createdAtMs,proto3" json:"created_at_ms,omitempty"`
+	UpdatedAtMs   uint64                 `protobuf:"varint,9,opt,name=updated_at_ms,json=updatedAtMs,proto3" json:"updated_at_ms,omitempty"`
+	ErrorCode     uint32                 `protobuf:"varint,10,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OrderAdmissionEvidence) Reset() {
+	*x = OrderAdmissionEvidence{}
+	mi := &file_order_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OrderAdmissionEvidence) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OrderAdmissionEvidence) ProtoMessage() {}
+
+func (x *OrderAdmissionEvidence) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OrderAdmissionEvidence.ProtoReflect.Descriptor instead.
+func (*OrderAdmissionEvidence) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *OrderAdmissionEvidence) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *OrderAdmissionEvidence) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *OrderAdmissionEvidence) GetOrderId() uint64 {
+	if x != nil {
+		return x.OrderId
+	}
+	return 0
+}
+
+func (x *OrderAdmissionEvidence) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *OrderAdmissionEvidence) GetResponse() *PlaceOrderResponse {
+	if x != nil {
+		return x.Response
+	}
+	return nil
+}
+
+func (x *OrderAdmissionEvidence) GetGrpcCode() int32 {
+	if x != nil {
+		return x.GrpcCode
+	}
+	return 0
+}
+
+func (x *OrderAdmissionEvidence) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *OrderAdmissionEvidence) GetCreatedAtMs() uint64 {
+	if x != nil {
+		return x.CreatedAtMs
+	}
+	return 0
+}
+
+func (x *OrderAdmissionEvidence) GetUpdatedAtMs() uint64 {
+	if x != nil {
+		return x.UpdatedAtMs
+	}
+	return 0
+}
+
+func (x *OrderAdmissionEvidence) GetErrorCode() uint32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+type QueryOrderOutcomeResponse struct {
+	state    protoimpl.MessageState    `protogen:"open.v1"`
+	Attempts []*OrderAdmissionEvidence `protobuf:"bytes,1,rep,name=attempts,proto3" json:"attempts,omitempty"`
+	Orders   []*OrderRow               `protobuf:"bytes,2,rep,name=orders,proto3" json:"orders,omitempty"`
+	// UNKNOWN when no durable evidence exists. Never proves zero historical fills.
+	State           string              `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	EvidenceSinceMs uint64              `protobuf:"varint,4,opt,name=evidence_since_ms,json=evidenceSinceMs,proto3" json:"evidence_since_ms,omitempty"`
+	NextAttemptId   string              `protobuf:"bytes,5,opt,name=next_attempt_id,json=nextAttemptId,proto3" json:"next_attempt_id,omitempty"`
+	OrdersHasMore   bool                `protobuf:"varint,6,opt,name=orders_has_more,json=ordersHasMore,proto3" json:"orders_has_more,omitempty"`
+	OrdersNext      *OrderHistoryCursor `protobuf:"bytes,7,opt,name=orders_next,json=ordersNext,proto3" json:"orders_next,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *QueryOrderOutcomeResponse) Reset() {
+	*x = QueryOrderOutcomeResponse{}
+	mi := &file_order_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryOrderOutcomeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryOrderOutcomeResponse) ProtoMessage() {}
+
+func (x *QueryOrderOutcomeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryOrderOutcomeResponse.ProtoReflect.Descriptor instead.
+func (*QueryOrderOutcomeResponse) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *QueryOrderOutcomeResponse) GetAttempts() []*OrderAdmissionEvidence {
+	if x != nil {
+		return x.Attempts
+	}
+	return nil
+}
+
+func (x *QueryOrderOutcomeResponse) GetOrders() []*OrderRow {
+	if x != nil {
+		return x.Orders
+	}
+	return nil
+}
+
+func (x *QueryOrderOutcomeResponse) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *QueryOrderOutcomeResponse) GetEvidenceSinceMs() uint64 {
+	if x != nil {
+		return x.EvidenceSinceMs
+	}
+	return 0
+}
+
+func (x *QueryOrderOutcomeResponse) GetNextAttemptId() string {
+	if x != nil {
+		return x.NextAttemptId
+	}
+	return ""
+}
+
+func (x *QueryOrderOutcomeResponse) GetOrdersHasMore() bool {
+	if x != nil {
+		return x.OrdersHasMore
+	}
+	return false
+}
+
+func (x *QueryOrderOutcomeResponse) GetOrdersNext() *OrderHistoryCursor {
+	if x != nil {
+		return x.OrdersNext
+	}
+	return nil
+}
+
+type TradingSnapshotRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	FundId        int64                  `protobuf:"varint,2,opt,name=fund_id,json=fundId,proto3" json:"fund_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TradingSnapshotRequest) Reset() {
+	*x = TradingSnapshotRequest{}
+	mi := &file_order_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TradingSnapshotRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TradingSnapshotRequest) ProtoMessage() {}
+
+func (x *TradingSnapshotRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TradingSnapshotRequest.ProtoReflect.Descriptor instead.
+func (*TradingSnapshotRequest) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *TradingSnapshotRequest) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
+}
+
+func (x *TradingSnapshotRequest) GetFundId() int64 {
+	if x != nil {
+		return x.FundId
+	}
+	return 0
+}
+
+type TradingSnapshotResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Orders        []*OrderRow            `protobuf:"bytes,1,rep,name=orders,proto3" json:"orders,omitempty"`
+	Positions     []*PositionRowSnapshot `protobuf:"bytes,2,rep,name=positions,proto3" json:"positions,omitempty"`
+	FundSequence  uint64                 `protobuf:"varint,3,opt,name=fund_sequence,json=fundSequence,proto3" json:"fund_sequence,omitempty"`
+	Stream        string                 `protobuf:"bytes,4,opt,name=stream,proto3" json:"stream,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TradingSnapshotResponse) Reset() {
+	*x = TradingSnapshotResponse{}
+	mi := &file_order_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TradingSnapshotResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TradingSnapshotResponse) ProtoMessage() {}
+
+func (x *TradingSnapshotResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TradingSnapshotResponse.ProtoReflect.Descriptor instead.
+func (*TradingSnapshotResponse) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *TradingSnapshotResponse) GetOrders() []*OrderRow {
+	if x != nil {
+		return x.Orders
+	}
+	return nil
+}
+
+func (x *TradingSnapshotResponse) GetPositions() []*PositionRowSnapshot {
+	if x != nil {
+		return x.Positions
+	}
+	return nil
+}
+
+func (x *TradingSnapshotResponse) GetFundSequence() uint64 {
+	if x != nil {
+		return x.FundSequence
+	}
+	return 0
+}
+
+func (x *TradingSnapshotResponse) GetStream() string {
+	if x != nil {
+		return x.Stream
+	}
+	return ""
+}
+
+// Snapshot positions use persisted account units, without live mark/risk estimates.
+type PositionRowSnapshot struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	UserId             int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	FundId             int64                  `protobuf:"varint,2,opt,name=fund_id,json=fundId,proto3" json:"fund_id,omitempty"`
+	Symbol             string                 `protobuf:"bytes,3,opt,name=symbol,proto3" json:"symbol,omitempty"`
+	PositionId         string                 `protobuf:"bytes,4,opt,name=position_id,json=positionId,proto3" json:"position_id,omitempty"`
+	PositionInstanceId string                 `protobuf:"bytes,5,opt,name=position_instance_id,json=positionInstanceId,proto3" json:"position_instance_id,omitempty"`
+	Size               string                 `protobuf:"bytes,6,opt,name=size,proto3" json:"size,omitempty"`
+	EntryPrice         string                 `protobuf:"bytes,7,opt,name=entry_price,json=entryPrice,proto3" json:"entry_price,omitempty"`
+	Direction          int32                  `protobuf:"varint,8,opt,name=direction,proto3" json:"direction,omitempty"`
+	PositionType       int32                  `protobuf:"varint,9,opt,name=position_type,json=positionType,proto3" json:"position_type,omitempty"`
+	Leverage           int64                  `protobuf:"varint,10,opt,name=leverage,proto3" json:"leverage,omitempty"`
+	InitMargin         string                 `protobuf:"bytes,11,opt,name=init_margin,json=initMargin,proto3" json:"init_margin,omitempty"`
+	ExtraMargin        string                 `protobuf:"bytes,12,opt,name=extra_margin,json=extraMargin,proto3" json:"extra_margin,omitempty"`
+	FrozenClose        string                 `protobuf:"bytes,13,opt,name=frozen_close,json=frozenClose,proto3" json:"frozen_close,omitempty"`
+	RealizedPnl        string                 `protobuf:"bytes,14,opt,name=realized_pnl,json=realizedPnl,proto3" json:"realized_pnl,omitempty"`
+	Fee                string                 `protobuf:"bytes,15,opt,name=fee,proto3" json:"fee,omitempty"`
+	OpenedAt           uint64                 `protobuf:"varint,16,opt,name=opened_at,json=openedAt,proto3" json:"opened_at,omitempty"`
+	UpdatedAt          uint64                 `protobuf:"varint,17,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	MarginRatio        *MarginRatio           `protobuf:"bytes,18,opt,name=margin_ratio,json=marginRatio,proto3" json:"margin_ratio,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *PositionRowSnapshot) Reset() {
+	*x = PositionRowSnapshot{}
+	mi := &file_order_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PositionRowSnapshot) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PositionRowSnapshot) ProtoMessage() {}
+
+func (x *PositionRowSnapshot) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PositionRowSnapshot.ProtoReflect.Descriptor instead.
+func (*PositionRowSnapshot) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *PositionRowSnapshot) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
+}
+
+func (x *PositionRowSnapshot) GetFundId() int64 {
+	if x != nil {
+		return x.FundId
+	}
+	return 0
+}
+
+func (x *PositionRowSnapshot) GetSymbol() string {
+	if x != nil {
+		return x.Symbol
+	}
+	return ""
+}
+
+func (x *PositionRowSnapshot) GetPositionId() string {
+	if x != nil {
+		return x.PositionId
+	}
+	return ""
+}
+
+func (x *PositionRowSnapshot) GetPositionInstanceId() string {
+	if x != nil {
+		return x.PositionInstanceId
+	}
+	return ""
+}
+
+func (x *PositionRowSnapshot) GetSize() string {
+	if x != nil {
+		return x.Size
+	}
+	return ""
+}
+
+func (x *PositionRowSnapshot) GetEntryPrice() string {
+	if x != nil {
+		return x.EntryPrice
+	}
+	return ""
+}
+
+func (x *PositionRowSnapshot) GetDirection() int32 {
+	if x != nil {
+		return x.Direction
+	}
+	return 0
+}
+
+func (x *PositionRowSnapshot) GetPositionType() int32 {
+	if x != nil {
+		return x.PositionType
+	}
+	return 0
+}
+
+func (x *PositionRowSnapshot) GetLeverage() int64 {
+	if x != nil {
+		return x.Leverage
+	}
+	return 0
+}
+
+func (x *PositionRowSnapshot) GetInitMargin() string {
+	if x != nil {
+		return x.InitMargin
+	}
+	return ""
+}
+
+func (x *PositionRowSnapshot) GetExtraMargin() string {
+	if x != nil {
+		return x.ExtraMargin
+	}
+	return ""
+}
+
+func (x *PositionRowSnapshot) GetFrozenClose() string {
+	if x != nil {
+		return x.FrozenClose
+	}
+	return ""
+}
+
+func (x *PositionRowSnapshot) GetRealizedPnl() string {
+	if x != nil {
+		return x.RealizedPnl
+	}
+	return ""
+}
+
+func (x *PositionRowSnapshot) GetFee() string {
+	if x != nil {
+		return x.Fee
+	}
+	return ""
+}
+
+func (x *PositionRowSnapshot) GetOpenedAt() uint64 {
+	if x != nil {
+		return x.OpenedAt
+	}
+	return 0
+}
+
+func (x *PositionRowSnapshot) GetUpdatedAt() uint64 {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return 0
+}
+
+func (x *PositionRowSnapshot) GetMarginRatio() *MarginRatio {
+	if x != nil {
+		return x.MarginRatio
+	}
+	return nil
+}
+
+type PublishConditionNotificationRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NotificationId   string                 `protobuf:"bytes,1,opt,name=notification_id,json=notificationId,proto3" json:"notification_id,omitempty"`
+	ConditionOrderId string                 `protobuf:"bytes,2,opt,name=condition_order_id,json=conditionOrderId,proto3" json:"condition_order_id,omitempty"`
+	TriggerAttemptId string                 `protobuf:"bytes,3,opt,name=trigger_attempt_id,json=triggerAttemptId,proto3" json:"trigger_attempt_id,omitempty"`
+	UserId           int64                  `protobuf:"varint,4,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	FundId           int64                  `protobuf:"varint,5,opt,name=fund_id,json=fundId,proto3" json:"fund_id,omitempty"`
+	Symbol           string                 `protobuf:"bytes,6,opt,name=symbol,proto3" json:"symbol,omitempty"`
+	ClientId         string                 `protobuf:"bytes,7,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	OrderId          uint64                 `protobuf:"varint,8,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	Result           ConditionTriggerResult `protobuf:"varint,9,opt,name=result,proto3,enum=orderservice.ConditionTriggerResult" json:"result,omitempty"`
+	ErrorCode        uint32                 `protobuf:"varint,10,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	OccurredAtMs     uint64                 `protobuf:"varint,11,opt,name=occurred_at_ms,json=occurredAtMs,proto3" json:"occurred_at_ms,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PublishConditionNotificationRequest) Reset() {
+	*x = PublishConditionNotificationRequest{}
+	mi := &file_order_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishConditionNotificationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishConditionNotificationRequest) ProtoMessage() {}
+
+func (x *PublishConditionNotificationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishConditionNotificationRequest.ProtoReflect.Descriptor instead.
+func (*PublishConditionNotificationRequest) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *PublishConditionNotificationRequest) GetNotificationId() string {
+	if x != nil {
+		return x.NotificationId
+	}
+	return ""
+}
+
+func (x *PublishConditionNotificationRequest) GetConditionOrderId() string {
+	if x != nil {
+		return x.ConditionOrderId
+	}
+	return ""
+}
+
+func (x *PublishConditionNotificationRequest) GetTriggerAttemptId() string {
+	if x != nil {
+		return x.TriggerAttemptId
+	}
+	return ""
+}
+
+func (x *PublishConditionNotificationRequest) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
+}
+
+func (x *PublishConditionNotificationRequest) GetFundId() int64 {
+	if x != nil {
+		return x.FundId
+	}
+	return 0
+}
+
+func (x *PublishConditionNotificationRequest) GetSymbol() string {
+	if x != nil {
+		return x.Symbol
+	}
+	return ""
+}
+
+func (x *PublishConditionNotificationRequest) GetClientId() string {
+	if x != nil {
+		return x.ClientId
+	}
+	return ""
+}
+
+func (x *PublishConditionNotificationRequest) GetOrderId() uint64 {
+	if x != nil {
+		return x.OrderId
+	}
+	return 0
+}
+
+func (x *PublishConditionNotificationRequest) GetResult() ConditionTriggerResult {
+	if x != nil {
+		return x.Result
+	}
+	return ConditionTriggerResult_CONDITION_TRIGGER_RESULT_UNSPECIFIED
+}
+
+func (x *PublishConditionNotificationRequest) GetErrorCode() uint32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+func (x *PublishConditionNotificationRequest) GetOccurredAtMs() uint64 {
+	if x != nil {
+		return x.OccurredAtMs
+	}
+	return 0
+}
+
+type PublishConditionNotificationResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	NotificationId string                 `protobuf:"bytes,1,opt,name=notification_id,json=notificationId,proto3" json:"notification_id,omitempty"`
+	Durable        bool                   `protobuf:"varint,2,opt,name=durable,proto3" json:"durable,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PublishConditionNotificationResponse) Reset() {
+	*x = PublishConditionNotificationResponse{}
+	mi := &file_order_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishConditionNotificationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishConditionNotificationResponse) ProtoMessage() {}
+
+func (x *PublishConditionNotificationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishConditionNotificationResponse.ProtoReflect.Descriptor instead.
+func (*PublishConditionNotificationResponse) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *PublishConditionNotificationResponse) GetNotificationId() string {
+	if x != nil {
+		return x.NotificationId
+	}
+	return ""
+}
+
+func (x *PublishConditionNotificationResponse) GetDurable() bool {
+	if x != nil {
+		return x.Durable
+	}
+	return false
+}
+
+// Permanent message evidence also supports catch-up beyond broker retention.
+type ListConditionNotificationsRequest struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	UserId            int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	FundId            int64                  `protobuf:"varint,2,opt,name=fund_id,json=fundId,proto3" json:"fund_id,omitempty"`
+	AfterFundSequence uint64                 `protobuf:"varint,3,opt,name=after_fund_sequence,json=afterFundSequence,proto3" json:"after_fund_sequence,omitempty"`
+	Limit             uint32                 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *ListConditionNotificationsRequest) Reset() {
+	*x = ListConditionNotificationsRequest{}
+	mi := &file_order_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListConditionNotificationsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListConditionNotificationsRequest) ProtoMessage() {}
+
+func (x *ListConditionNotificationsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListConditionNotificationsRequest.ProtoReflect.Descriptor instead.
+func (*ListConditionNotificationsRequest) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ListConditionNotificationsRequest) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
+}
+
+func (x *ListConditionNotificationsRequest) GetFundId() int64 {
+	if x != nil {
+		return x.FundId
+	}
+	return 0
+}
+
+func (x *ListConditionNotificationsRequest) GetAfterFundSequence() uint64 {
+	if x != nil {
+		return x.AfterFundSequence
+	}
+	return 0
+}
+
+func (x *ListConditionNotificationsRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type ConditionNotificationRecord struct {
+	state           protoimpl.MessageState               `protogen:"open.v1"`
+	FundSequence    uint64                               `protobuf:"varint,1,opt,name=fund_sequence,json=fundSequence,proto3" json:"fund_sequence,omitempty"`
+	Notification    *PublishConditionNotificationRequest `protobuf:"bytes,2,opt,name=notification,proto3" json:"notification,omitempty"`
+	BrokerConfirmed bool                                 `protobuf:"varint,3,opt,name=broker_confirmed,json=brokerConfirmed,proto3" json:"broker_confirmed,omitempty"`
+	BrokerSequence  uint64                               `protobuf:"varint,4,opt,name=broker_sequence,json=brokerSequence,proto3" json:"broker_sequence,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ConditionNotificationRecord) Reset() {
+	*x = ConditionNotificationRecord{}
+	mi := &file_order_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConditionNotificationRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConditionNotificationRecord) ProtoMessage() {}
+
+func (x *ConditionNotificationRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConditionNotificationRecord.ProtoReflect.Descriptor instead.
+func (*ConditionNotificationRecord) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ConditionNotificationRecord) GetFundSequence() uint64 {
+	if x != nil {
+		return x.FundSequence
+	}
+	return 0
+}
+
+func (x *ConditionNotificationRecord) GetNotification() *PublishConditionNotificationRequest {
+	if x != nil {
+		return x.Notification
+	}
+	return nil
+}
+
+func (x *ConditionNotificationRecord) GetBrokerConfirmed() bool {
+	if x != nil {
+		return x.BrokerConfirmed
+	}
+	return false
+}
+
+func (x *ConditionNotificationRecord) GetBrokerSequence() uint64 {
+	if x != nil {
+		return x.BrokerSequence
+	}
+	return 0
+}
+
+type ListConditionNotificationsResponse struct {
+	state            protoimpl.MessageState         `protogen:"open.v1"`
+	Notifications    []*ConditionNotificationRecord `protobuf:"bytes,1,rep,name=notifications,proto3" json:"notifications,omitempty"`
+	NextFundSequence uint64                         `protobuf:"varint,2,opt,name=next_fund_sequence,json=nextFundSequence,proto3" json:"next_fund_sequence,omitempty"`
+	HasMore          bool                           `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ListConditionNotificationsResponse) Reset() {
+	*x = ListConditionNotificationsResponse{}
+	mi := &file_order_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListConditionNotificationsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListConditionNotificationsResponse) ProtoMessage() {}
+
+func (x *ListConditionNotificationsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListConditionNotificationsResponse.ProtoReflect.Descriptor instead.
+func (*ListConditionNotificationsResponse) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ListConditionNotificationsResponse) GetNotifications() []*ConditionNotificationRecord {
+	if x != nil {
+		return x.Notifications
+	}
+	return nil
+}
+
+func (x *ListConditionNotificationsResponse) GetNextFundSequence() uint64 {
+	if x != nil {
+		return x.NextFundSequence
+	}
+	return 0
+}
+
+func (x *ListConditionNotificationsResponse) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
 var File_order_proto protoreflect.FileDescriptor
 
 const file_order_proto_rawDesc = "" +
 	"\n" +
-	"\vorder.proto\x12\forderservice\x1a\fcommon.proto\"\xa5\x05\n" +
+	"\vorder.proto\x12\forderservice\x1a\fcommon.proto\"\xfa\x05\n" +
 	"\x13OpenPositionRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
 	"\afund_id\x18\x02 \x01(\x03R\x06fundId\x12\x16\n" +
@@ -1645,8 +2773,13 @@ const file_order_proto_rawDesc = "" +
 	"\n" +
 	"extra_type\x18\x11 \x01(\x0e2\x1c.orderservice.OrderExtraTypeR\textraType\x12+\n" +
 	"\x12maker_fee_rate_ppm\x18\x12 \x01(\x03R\x0fmakerFeeRatePpm\x12+\n" +
-	"\x12taker_fee_rate_ppm\x18\x13 \x01(\x03R\x0ftakerFeeRatePpmJ\x04\b\n" +
-	"\x10\vJ\x04\b\x0f\x10\x10\"\xcd\x04\n" +
+	"\x12taker_fee_rate_ppm\x18\x13 \x01(\x03R\x0ftakerFeeRatePpm\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x14 \x01(\tR\trequestId\x12$\n" +
+	"\vmargin_rate\x18\x15 \x01(\tH\x00R\n" +
+	"marginRate\x88\x01\x01B\x0e\n" +
+	"\f_margin_rateJ\x04\b\n" +
+	"\x10\vJ\x04\b\x0f\x10\x10\"\xa2\x05\n" +
 	"\fPlaceRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
 	"\afund_id\x18\x02 \x01(\x03R\x06fundId\x12\x16\n" +
@@ -1667,8 +2800,13 @@ const file_order_proto_rawDesc = "" +
 	"positionId\x12\x1b\n" +
 	"\tclient_id\x18\x10 \x01(\tR\bclientId\x12;\n" +
 	"\n" +
-	"extra_type\x18\x11 \x01(\x0e2\x1c.orderservice.OrderExtraTypeR\textraTypeJ\x04\b\n" +
-	"\x10\vJ\x04\b\x0f\x10\x10\"\xaf\x03\n" +
+	"extra_type\x18\x11 \x01(\x0e2\x1c.orderservice.OrderExtraTypeR\textraType\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x12 \x01(\tR\trequestId\x12$\n" +
+	"\vmargin_rate\x18\x13 \x01(\tH\x00R\n" +
+	"marginRate\x88\x01\x01B\x0e\n" +
+	"\f_margin_rateJ\x04\b\n" +
+	"\x10\vJ\x04\b\x0f\x10\x10\"\xe0\x04\n" +
 	"\x14ClosePositionRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
 	"\afund_id\x18\x02 \x01(\x03R\x06fundId\x12\x16\n" +
@@ -1685,8 +2823,14 @@ const file_order_proto_rawDesc = "" +
 	"positionId\x12\x1b\n" +
 	"\tclient_id\x18\f \x01(\tR\bclientId\x12;\n" +
 	"\n" +
-	"extra_type\x18\r \x01(\x0e2\x1c.orderservice.OrderExtraTypeR\textraTypeJ\x04\b\t\x10\n" +
-	"J\x04\b\v\x10\f\"\xd9\x01\n" +
+	"extra_type\x18\r \x01(\x0e2\x1c.orderservice.OrderExtraTypeR\textraType\x120\n" +
+	"\x12maker_fee_rate_ppm\x18\x0e \x01(\x03H\x00R\x0fmakerFeeRatePpm\x88\x01\x01\x120\n" +
+	"\x12taker_fee_rate_ppm\x18\x0f \x01(\x03H\x01R\x0ftakerFeeRatePpm\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x10 \x01(\tR\trequestIdB\x15\n" +
+	"\x13_maker_fee_rate_ppmB\x15\n" +
+	"\x13_taker_fee_rate_ppmJ\x04\b\t\x10\n" +
+	"J\x04\b\v\x10\f\"\xa8\x02\n" +
 	"\x04Deal\x12\x19\n" +
 	"\btrade_id\x18\x01 \x01(\tR\atradeId\x12\x14\n" +
 	"\x05price\x18\x02 \x01(\tR\x05price\x12\x1a\n" +
@@ -1694,7 +2838,10 @@ const file_order_proto_rawDesc = "" +
 	"\x0emaker_order_id\x18\x04 \x01(\x04R\fmakerOrderId\x12$\n" +
 	"\x0etaker_order_id\x18\x05 \x01(\x04R\ftakerOrderId\x12\x1b\n" +
 	"\tmaker_fee\x18\x06 \x01(\x03R\bmakerFee\x12\x1b\n" +
-	"\ttaker_fee\x18\a \x01(\x03R\btakerFee\"\xc0\x02\n" +
+	"\ttaker_fee\x18\a \x01(\x03R\btakerFee\x12.\n" +
+	"\x13calculated_user_fee\x18\b \x01(\tR\x11calculatedUserFee\x12\x1d\n" +
+	"\n" +
+	"fee_status\x18\t \x01(\tR\tfeeStatus\"\xc0\x02\n" +
 	"\x12PlaceOrderResponse\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\x04R\aorderId\x12+\n" +
 	"\x11executed_quantity\x18\x02 \x01(\x04R\x10executedQuantity\x12-\n" +
@@ -1716,16 +2863,19 @@ const file_order_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x1d\n" +
 	"\n" +
-	"error_code\x18\x03 \x01(\rR\terrorCode\"\xc7\x01\n" +
+	"error_code\x18\x03 \x01(\rR\terrorCode\"\xf7\x01\n" +
 	"\x11ListOrdersRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
 	"\afund_id\x18\x02 \x01(\x03R\x06fundId\x12\x16\n" +
 	"\x06symbol\x18\x03 \x01(\tR\x06symbol\x12\x18\n" +
 	"\ahistory\x18\x04 \x01(\bR\ahistory\x12\x14\n" +
 	"\x05limit\x18\x05 \x01(\rR\x05limit\x128\n" +
-	"\x06before\x18\x06 \x01(\v2 .orderservice.OrderHistoryCursorR\x06before\"/\n" +
+	"\x06before\x18\x06 \x01(\v2 .orderservice.OrderHistoryCursorR\x06before\x12 \n" +
+	"\tclient_id\x18\a \x01(\tH\x00R\bclientId\x88\x01\x01B\f\n" +
+	"\n" +
+	"_client_id\"/\n" +
 	"\x12OrderHistoryCursor\x12\x19\n" +
-	"\border_id\x18\x01 \x01(\x04R\aorderId\"\x98\b\n" +
+	"\border_id\x18\x01 \x01(\x04R\aorderId\"\xd6\b\n" +
 	"\bOrderRow\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\x04R\aorderId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\x03R\x06userId\x12\x17\n" +
@@ -1760,7 +2910,8 @@ const file_order_proto_rawDesc = "" +
 	"\n" +
 	"extra_type\x18\x1b \x01(\x0e2\x1c.orderservice.OrderExtraTypeR\textraType\x12>\n" +
 	"\vcancel_type\x18\x1c \x01(\x0e2\x1d.orderservice.OrderCancelTypeR\n" +
-	"cancelType\"\x94\x01\n" +
+	"cancelType\x12<\n" +
+	"\fmargin_ratio\x18\x1d \x01(\v2\x19.orderservice.MarginRatioR\vmarginRatio\"\x94\x01\n" +
 	"\x12ListOrdersResponse\x12.\n" +
 	"\x06orders\x18\x01 \x03(\v2\x16.orderservice.OrderRowR\x06orders\x12\x18\n" +
 	"\ahistory\x18\x02 \x01(\bR\ahistory\x124\n" +
@@ -1800,7 +2951,109 @@ const file_order_proto_rawDesc = "" +
 	"\n" +
 	"order_kind\x18\x19 \x01(\x05R\torderKind\"@\n" +
 	"\x11ListDealsResponse\x12+\n" +
-	"\x05deals\x18\x01 \x03(\v2\x15.orderservice.DealRowR\x05dealsb\x06proto3"
+	"\x05deals\x18\x01 \x03(\v2\x15.orderservice.DealRowR\x05deals\"\xa9\x02\n" +
+	"\x18QueryOrderOutcomeRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
+	"\afund_id\x18\x02 \x01(\x03R\x06fundId\x12\x16\n" +
+	"\x06symbol\x18\x03 \x01(\tR\x06symbol\x12\x1b\n" +
+	"\tclient_id\x18\x04 \x01(\tR\bclientId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\x12\x14\n" +
+	"\x05limit\x18\x06 \x01(\rR\x05limit\x12*\n" +
+	"\x11before_attempt_id\x18\a \x01(\tR\x0fbeforeAttemptId\x12E\n" +
+	"\rorders_before\x18\b \x01(\v2 .orderservice.OrderHistoryCursorR\fordersBefore\"\xdf\x02\n" +
+	"\x16OrderAdmissionEvidence\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\x12\x19\n" +
+	"\border_id\x18\x03 \x01(\x04R\aorderId\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12<\n" +
+	"\bresponse\x18\x05 \x01(\v2 .orderservice.PlaceOrderResponseR\bresponse\x12\x1b\n" +
+	"\tgrpc_code\x18\x06 \x01(\x05R\bgrpcCode\x12\x14\n" +
+	"\x05error\x18\a \x01(\tR\x05error\x12\"\n" +
+	"\rcreated_at_ms\x18\b \x01(\x04R\vcreatedAtMs\x12\"\n" +
+	"\rupdated_at_ms\x18\t \x01(\x04R\vupdatedAtMs\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\n" +
+	" \x01(\rR\terrorCode\"\xe2\x02\n" +
+	"\x19QueryOrderOutcomeResponse\x12@\n" +
+	"\battempts\x18\x01 \x03(\v2$.orderservice.OrderAdmissionEvidenceR\battempts\x12.\n" +
+	"\x06orders\x18\x02 \x03(\v2\x16.orderservice.OrderRowR\x06orders\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12*\n" +
+	"\x11evidence_since_ms\x18\x04 \x01(\x04R\x0fevidenceSinceMs\x12&\n" +
+	"\x0fnext_attempt_id\x18\x05 \x01(\tR\rnextAttemptId\x12&\n" +
+	"\x0forders_has_more\x18\x06 \x01(\bR\rordersHasMore\x12A\n" +
+	"\vorders_next\x18\a \x01(\v2 .orderservice.OrderHistoryCursorR\n" +
+	"ordersNext\"J\n" +
+	"\x16TradingSnapshotRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
+	"\afund_id\x18\x02 \x01(\x03R\x06fundId\"\xc7\x01\n" +
+	"\x17TradingSnapshotResponse\x12.\n" +
+	"\x06orders\x18\x01 \x03(\v2\x16.orderservice.OrderRowR\x06orders\x12?\n" +
+	"\tpositions\x18\x02 \x03(\v2!.orderservice.PositionRowSnapshotR\tpositions\x12#\n" +
+	"\rfund_sequence\x18\x03 \x01(\x04R\ffundSequence\x12\x16\n" +
+	"\x06stream\x18\x04 \x01(\tR\x06stream\"\xdc\x04\n" +
+	"\x13PositionRowSnapshot\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
+	"\afund_id\x18\x02 \x01(\x03R\x06fundId\x12\x16\n" +
+	"\x06symbol\x18\x03 \x01(\tR\x06symbol\x12\x1f\n" +
+	"\vposition_id\x18\x04 \x01(\tR\n" +
+	"positionId\x120\n" +
+	"\x14position_instance_id\x18\x05 \x01(\tR\x12positionInstanceId\x12\x12\n" +
+	"\x04size\x18\x06 \x01(\tR\x04size\x12\x1f\n" +
+	"\ventry_price\x18\a \x01(\tR\n" +
+	"entryPrice\x12\x1c\n" +
+	"\tdirection\x18\b \x01(\x05R\tdirection\x12#\n" +
+	"\rposition_type\x18\t \x01(\x05R\fpositionType\x12\x1a\n" +
+	"\bleverage\x18\n" +
+	" \x01(\x03R\bleverage\x12\x1f\n" +
+	"\vinit_margin\x18\v \x01(\tR\n" +
+	"initMargin\x12!\n" +
+	"\fextra_margin\x18\f \x01(\tR\vextraMargin\x12!\n" +
+	"\ffrozen_close\x18\r \x01(\tR\vfrozenClose\x12!\n" +
+	"\frealized_pnl\x18\x0e \x01(\tR\vrealizedPnl\x12\x10\n" +
+	"\x03fee\x18\x0f \x01(\tR\x03fee\x12\x1b\n" +
+	"\topened_at\x18\x10 \x01(\x04R\bopenedAt\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\x11 \x01(\x04R\tupdatedAt\x12<\n" +
+	"\fmargin_ratio\x18\x12 \x01(\v2\x19.orderservice.MarginRatioR\vmarginRatio\"\xaf\x03\n" +
+	"#PublishConditionNotificationRequest\x12'\n" +
+	"\x0fnotification_id\x18\x01 \x01(\tR\x0enotificationId\x12,\n" +
+	"\x12condition_order_id\x18\x02 \x01(\tR\x10conditionOrderId\x12,\n" +
+	"\x12trigger_attempt_id\x18\x03 \x01(\tR\x10triggerAttemptId\x12\x17\n" +
+	"\auser_id\x18\x04 \x01(\x03R\x06userId\x12\x17\n" +
+	"\afund_id\x18\x05 \x01(\x03R\x06fundId\x12\x16\n" +
+	"\x06symbol\x18\x06 \x01(\tR\x06symbol\x12\x1b\n" +
+	"\tclient_id\x18\a \x01(\tR\bclientId\x12\x19\n" +
+	"\border_id\x18\b \x01(\x04R\aorderId\x12<\n" +
+	"\x06result\x18\t \x01(\x0e2$.orderservice.ConditionTriggerResultR\x06result\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\n" +
+	" \x01(\rR\terrorCode\x12$\n" +
+	"\x0eoccurred_at_ms\x18\v \x01(\x04R\foccurredAtMs\"i\n" +
+	"$PublishConditionNotificationResponse\x12'\n" +
+	"\x0fnotification_id\x18\x01 \x01(\tR\x0enotificationId\x12\x18\n" +
+	"\adurable\x18\x02 \x01(\bR\adurable\"\x9b\x01\n" +
+	"!ListConditionNotificationsRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
+	"\afund_id\x18\x02 \x01(\x03R\x06fundId\x12.\n" +
+	"\x13after_fund_sequence\x18\x03 \x01(\x04R\x11afterFundSequence\x12\x14\n" +
+	"\x05limit\x18\x04 \x01(\rR\x05limit\"\xed\x01\n" +
+	"\x1bConditionNotificationRecord\x12#\n" +
+	"\rfund_sequence\x18\x01 \x01(\x04R\ffundSequence\x12U\n" +
+	"\fnotification\x18\x02 \x01(\v21.orderservice.PublishConditionNotificationRequestR\fnotification\x12)\n" +
+	"\x10broker_confirmed\x18\x03 \x01(\bR\x0fbrokerConfirmed\x12'\n" +
+	"\x0fbroker_sequence\x18\x04 \x01(\x04R\x0ebrokerSequence\"\xbe\x01\n" +
+	"\"ListConditionNotificationsResponse\x12O\n" +
+	"\rnotifications\x18\x01 \x03(\v2).orderservice.ConditionNotificationRecordR\rnotifications\x12,\n" +
+	"\x12next_fund_sequence\x18\x02 \x01(\x04R\x10nextFundSequence\x12\x19\n" +
+	"\bhas_more\x18\x03 \x01(\bR\ahasMore*\xc2\x01\n" +
+	"\x16ConditionTriggerResult\x12(\n" +
+	"$CONDITION_TRIGGER_RESULT_UNSPECIFIED\x10\x00\x12+\n" +
+	"'CONDITION_TRIGGER_RESULT_ORDER_ACCEPTED\x10\x01\x12+\n" +
+	"'CONDITION_TRIGGER_RESULT_ORDER_REJECTED\x10\x02\x12$\n" +
+	" CONDITION_TRIGGER_RESULT_UNKNOWN\x10\x03b\x06proto3"
 
 var (
 	file_order_proto_rawDescOnce sync.Once
@@ -1814,57 +3067,83 @@ func file_order_proto_rawDescGZIP() []byte {
 	return file_order_proto_rawDescData
 }
 
-var file_order_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_order_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_order_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_order_proto_goTypes = []any{
-	(*OpenPositionRequest)(nil),  // 0: orderservice.OpenPositionRequest
-	(*PlaceRequest)(nil),         // 1: orderservice.PlaceRequest
-	(*ClosePositionRequest)(nil), // 2: orderservice.ClosePositionRequest
-	(*Deal)(nil),                 // 3: orderservice.Deal
-	(*PlaceOrderResponse)(nil),   // 4: orderservice.PlaceOrderResponse
-	(*CancelOrderRequest)(nil),   // 5: orderservice.CancelOrderRequest
-	(*CancelOrderResponse)(nil),  // 6: orderservice.CancelOrderResponse
-	(*ListOrdersRequest)(nil),    // 7: orderservice.ListOrdersRequest
-	(*OrderHistoryCursor)(nil),   // 8: orderservice.OrderHistoryCursor
-	(*OrderRow)(nil),             // 9: orderservice.OrderRow
-	(*ListOrdersResponse)(nil),   // 10: orderservice.ListOrdersResponse
-	(*ListDealsRequest)(nil),     // 11: orderservice.ListDealsRequest
-	(*DealRow)(nil),              // 12: orderservice.DealRow
-	(*ListDealsResponse)(nil),    // 13: orderservice.ListDealsResponse
-	(Side)(0),                    // 14: orderservice.Side
-	(OrderKind)(0),               // 15: orderservice.OrderKind
-	(TimeInForce)(0),             // 16: orderservice.TimeInForce
-	(PositionType)(0),            // 17: orderservice.PositionType
-	(OrderExtraType)(0),          // 18: orderservice.OrderExtraType
-	(OrderCancelType)(0),         // 19: orderservice.OrderCancelType
+	(ConditionTriggerResult)(0),                  // 0: orderservice.ConditionTriggerResult
+	(*OpenPositionRequest)(nil),                  // 1: orderservice.OpenPositionRequest
+	(*PlaceRequest)(nil),                         // 2: orderservice.PlaceRequest
+	(*ClosePositionRequest)(nil),                 // 3: orderservice.ClosePositionRequest
+	(*Deal)(nil),                                 // 4: orderservice.Deal
+	(*PlaceOrderResponse)(nil),                   // 5: orderservice.PlaceOrderResponse
+	(*CancelOrderRequest)(nil),                   // 6: orderservice.CancelOrderRequest
+	(*CancelOrderResponse)(nil),                  // 7: orderservice.CancelOrderResponse
+	(*ListOrdersRequest)(nil),                    // 8: orderservice.ListOrdersRequest
+	(*OrderHistoryCursor)(nil),                   // 9: orderservice.OrderHistoryCursor
+	(*OrderRow)(nil),                             // 10: orderservice.OrderRow
+	(*ListOrdersResponse)(nil),                   // 11: orderservice.ListOrdersResponse
+	(*ListDealsRequest)(nil),                     // 12: orderservice.ListDealsRequest
+	(*DealRow)(nil),                              // 13: orderservice.DealRow
+	(*ListDealsResponse)(nil),                    // 14: orderservice.ListDealsResponse
+	(*QueryOrderOutcomeRequest)(nil),             // 15: orderservice.QueryOrderOutcomeRequest
+	(*OrderAdmissionEvidence)(nil),               // 16: orderservice.OrderAdmissionEvidence
+	(*QueryOrderOutcomeResponse)(nil),            // 17: orderservice.QueryOrderOutcomeResponse
+	(*TradingSnapshotRequest)(nil),               // 18: orderservice.TradingSnapshotRequest
+	(*TradingSnapshotResponse)(nil),              // 19: orderservice.TradingSnapshotResponse
+	(*PositionRowSnapshot)(nil),                  // 20: orderservice.PositionRowSnapshot
+	(*PublishConditionNotificationRequest)(nil),  // 21: orderservice.PublishConditionNotificationRequest
+	(*PublishConditionNotificationResponse)(nil), // 22: orderservice.PublishConditionNotificationResponse
+	(*ListConditionNotificationsRequest)(nil),    // 23: orderservice.ListConditionNotificationsRequest
+	(*ConditionNotificationRecord)(nil),          // 24: orderservice.ConditionNotificationRecord
+	(*ListConditionNotificationsResponse)(nil),   // 25: orderservice.ListConditionNotificationsResponse
+	(Side)(0),            // 26: orderservice.Side
+	(OrderKind)(0),       // 27: orderservice.OrderKind
+	(TimeInForce)(0),     // 28: orderservice.TimeInForce
+	(PositionType)(0),    // 29: orderservice.PositionType
+	(OrderExtraType)(0),  // 30: orderservice.OrderExtraType
+	(OrderCancelType)(0), // 31: orderservice.OrderCancelType
+	(*MarginRatio)(nil),  // 32: orderservice.MarginRatio
 }
 var file_order_proto_depIdxs = []int32{
-	14, // 0: orderservice.OpenPositionRequest.side:type_name -> orderservice.Side
-	15, // 1: orderservice.OpenPositionRequest.order_kind:type_name -> orderservice.OrderKind
-	16, // 2: orderservice.OpenPositionRequest.time_in_force:type_name -> orderservice.TimeInForce
-	17, // 3: orderservice.OpenPositionRequest.position_type:type_name -> orderservice.PositionType
-	18, // 4: orderservice.OpenPositionRequest.extra_type:type_name -> orderservice.OrderExtraType
-	14, // 5: orderservice.PlaceRequest.side:type_name -> orderservice.Side
-	15, // 6: orderservice.PlaceRequest.order_kind:type_name -> orderservice.OrderKind
-	16, // 7: orderservice.PlaceRequest.time_in_force:type_name -> orderservice.TimeInForce
-	17, // 8: orderservice.PlaceRequest.position_type:type_name -> orderservice.PositionType
-	18, // 9: orderservice.PlaceRequest.extra_type:type_name -> orderservice.OrderExtraType
-	15, // 10: orderservice.ClosePositionRequest.order_kind:type_name -> orderservice.OrderKind
-	16, // 11: orderservice.ClosePositionRequest.time_in_force:type_name -> orderservice.TimeInForce
-	18, // 12: orderservice.ClosePositionRequest.extra_type:type_name -> orderservice.OrderExtraType
-	3,  // 13: orderservice.PlaceOrderResponse.deals:type_name -> orderservice.Deal
-	8,  // 14: orderservice.ListOrdersRequest.before:type_name -> orderservice.OrderHistoryCursor
-	14, // 15: orderservice.OrderRow.side:type_name -> orderservice.Side
-	17, // 16: orderservice.OrderRow.position_type:type_name -> orderservice.PositionType
-	18, // 17: orderservice.OrderRow.extra_type:type_name -> orderservice.OrderExtraType
-	19, // 18: orderservice.OrderRow.cancel_type:type_name -> orderservice.OrderCancelType
-	9,  // 19: orderservice.ListOrdersResponse.orders:type_name -> orderservice.OrderRow
-	8,  // 20: orderservice.ListOrdersResponse.next:type_name -> orderservice.OrderHistoryCursor
-	12, // 21: orderservice.ListDealsResponse.deals:type_name -> orderservice.DealRow
-	22, // [22:22] is the sub-list for method output_type
-	22, // [22:22] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	26, // 0: orderservice.OpenPositionRequest.side:type_name -> orderservice.Side
+	27, // 1: orderservice.OpenPositionRequest.order_kind:type_name -> orderservice.OrderKind
+	28, // 2: orderservice.OpenPositionRequest.time_in_force:type_name -> orderservice.TimeInForce
+	29, // 3: orderservice.OpenPositionRequest.position_type:type_name -> orderservice.PositionType
+	30, // 4: orderservice.OpenPositionRequest.extra_type:type_name -> orderservice.OrderExtraType
+	26, // 5: orderservice.PlaceRequest.side:type_name -> orderservice.Side
+	27, // 6: orderservice.PlaceRequest.order_kind:type_name -> orderservice.OrderKind
+	28, // 7: orderservice.PlaceRequest.time_in_force:type_name -> orderservice.TimeInForce
+	29, // 8: orderservice.PlaceRequest.position_type:type_name -> orderservice.PositionType
+	30, // 9: orderservice.PlaceRequest.extra_type:type_name -> orderservice.OrderExtraType
+	27, // 10: orderservice.ClosePositionRequest.order_kind:type_name -> orderservice.OrderKind
+	28, // 11: orderservice.ClosePositionRequest.time_in_force:type_name -> orderservice.TimeInForce
+	30, // 12: orderservice.ClosePositionRequest.extra_type:type_name -> orderservice.OrderExtraType
+	4,  // 13: orderservice.PlaceOrderResponse.deals:type_name -> orderservice.Deal
+	9,  // 14: orderservice.ListOrdersRequest.before:type_name -> orderservice.OrderHistoryCursor
+	26, // 15: orderservice.OrderRow.side:type_name -> orderservice.Side
+	29, // 16: orderservice.OrderRow.position_type:type_name -> orderservice.PositionType
+	30, // 17: orderservice.OrderRow.extra_type:type_name -> orderservice.OrderExtraType
+	31, // 18: orderservice.OrderRow.cancel_type:type_name -> orderservice.OrderCancelType
+	32, // 19: orderservice.OrderRow.margin_ratio:type_name -> orderservice.MarginRatio
+	10, // 20: orderservice.ListOrdersResponse.orders:type_name -> orderservice.OrderRow
+	9,  // 21: orderservice.ListOrdersResponse.next:type_name -> orderservice.OrderHistoryCursor
+	13, // 22: orderservice.ListDealsResponse.deals:type_name -> orderservice.DealRow
+	9,  // 23: orderservice.QueryOrderOutcomeRequest.orders_before:type_name -> orderservice.OrderHistoryCursor
+	5,  // 24: orderservice.OrderAdmissionEvidence.response:type_name -> orderservice.PlaceOrderResponse
+	16, // 25: orderservice.QueryOrderOutcomeResponse.attempts:type_name -> orderservice.OrderAdmissionEvidence
+	10, // 26: orderservice.QueryOrderOutcomeResponse.orders:type_name -> orderservice.OrderRow
+	9,  // 27: orderservice.QueryOrderOutcomeResponse.orders_next:type_name -> orderservice.OrderHistoryCursor
+	10, // 28: orderservice.TradingSnapshotResponse.orders:type_name -> orderservice.OrderRow
+	20, // 29: orderservice.TradingSnapshotResponse.positions:type_name -> orderservice.PositionRowSnapshot
+	32, // 30: orderservice.PositionRowSnapshot.margin_ratio:type_name -> orderservice.MarginRatio
+	0,  // 31: orderservice.PublishConditionNotificationRequest.result:type_name -> orderservice.ConditionTriggerResult
+	21, // 32: orderservice.ConditionNotificationRecord.notification:type_name -> orderservice.PublishConditionNotificationRequest
+	24, // 33: orderservice.ListConditionNotificationsResponse.notifications:type_name -> orderservice.ConditionNotificationRecord
+	34, // [34:34] is the sub-list for method output_type
+	34, // [34:34] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_order_proto_init() }
@@ -1873,18 +3152,23 @@ func file_order_proto_init() {
 		return
 	}
 	file_common_proto_init()
+	file_order_proto_msgTypes[0].OneofWrappers = []any{}
+	file_order_proto_msgTypes[1].OneofWrappers = []any{}
+	file_order_proto_msgTypes[2].OneofWrappers = []any{}
+	file_order_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_order_proto_rawDesc), len(file_order_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   14,
+			NumEnums:      1,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_order_proto_goTypes,
 		DependencyIndexes: file_order_proto_depIdxs,
+		EnumInfos:         file_order_proto_enumTypes,
 		MessageInfos:      file_order_proto_msgTypes,
 	}.Build()
 	File_order_proto = out.File
