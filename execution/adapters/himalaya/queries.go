@@ -7,6 +7,7 @@ import (
 
 	pb "gitlab.com/himalaya/lukla-go/pb"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/protobuf/proto"
 
 	commonv1 "github.com/hmlax/muskdeer/deer/pb/common/v1"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
@@ -70,20 +71,31 @@ func (c *Client) readSDK(ctx context.Context, scope Scope) (*SDKSnapshot, error)
 	op, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	started := time.Now()
-	var market *pb.GetMarketResponse
+	market, reused := c.cachedMarket(scope.Symbol)
 	var account *pb.GetAccountResponse
-	// Instrument metadata and account balances have no ordering dependency.
-	// Exactly two joined read-only calls share the original observation deadline;
-	// failure cancels the other read and never starts an order/position query.
+	var orders *pb.ListOrdersResponse
+	// Market rules, balances and opening obligations have no ordering
+	// dependency and share the original observation deadline. Failure cancels
+	// and joins every sibling and never starts the position query.
 	group, reads := errgroup.WithContext(op)
+	if !reused {
+		group.Go(func() error {
+			requested := c.now()
+			var err error
+			if market, err = c.sdk.Raw().GetMarket(reads, &pb.GetMarketRequest{Symbol: scope.Symbol}); err == nil {
+				c.rememberMarket(scope.Symbol, market, requested)
+			}
+			return err
+		})
+	}
 	group.Go(func() error {
 		var err error
-		market, err = c.sdk.Raw().GetMarket(reads, &pb.GetMarketRequest{Symbol: scope.Symbol})
+		account, err = c.sdk.GetAccountForFund(reads, scope.UserID, scope.FundID)
 		return err
 	})
 	group.Go(func() error {
 		var err error
-		account, err = c.sdk.GetAccountForFund(reads, scope.UserID, scope.FundID)
+		orders, err = c.sdk.ListOrdersForFund(reads, scope.UserID, scope.FundID, "")
 		return err
 	})
 	if err := group.Wait(); err != nil {
@@ -91,10 +103,6 @@ func (c *Client) readSDK(ctx context.Context, scope Scope) (*SDKSnapshot, error)
 	}
 	// Read opening obligations before positions: a fill between these queries
 	// remains conservatively covered by its preceding order observation.
-	orders, err := c.sdk.ListOrdersForFund(op, scope.UserID, scope.FundID, "")
-	if err != nil {
-		return nil, err
-	}
 	positions, err := c.sdk.ListPositionsForFund(op, scope.UserID, scope.FundID)
 	if err != nil {
 		return nil, err
@@ -168,4 +176,43 @@ func (c *Client) ReadOrders(ctx context.Context, scope Scope) ([]*commonv1.Venue
 		orders = append(orders, order)
 	}
 	return orders, nil
+}
+
+// marketReuse bounds how long one healthy GetMarket answer (rules, health and
+// mark price) serves later observations of the same symbol. The fund state
+// (balance, orders, positions) is still read on every observation.
+const marketReuse = time.Second
+
+type marketRead struct {
+	response  *pb.GetMarketResponse
+	requested time.Time
+}
+
+func (c *Client) cachedMarket(symbol string) (*pb.GetMarketResponse, bool) {
+	value, ok := c.markets.Load(symbol)
+	if !ok {
+		return nil, false
+	}
+	read := value.(*marketRead)
+	if age := c.now().Sub(read.requested); age < 0 || age >= marketReuse {
+		return nil, false
+	}
+	return proto.CloneOf(read.response), true
+}
+
+func (c *Client) now() time.Time {
+	if c.marketNow == nil {
+		return time.Now()
+	}
+	return c.marketNow()
+}
+
+// Only a healthy answer for the requested symbol is reused; an unhealthy or
+// mismatched market is read again on the next observation.
+func (c *Client) rememberMarket(symbol string, response *pb.GetMarketResponse, requested time.Time) {
+	if response.GetMarket().GetSymbol() != symbol || !response.GetHealth().GetOk() {
+		c.markets.Delete(symbol)
+		return
+	}
+	c.markets.Store(symbol, &marketRead{response: proto.CloneOf(response), requested: requested})
 }

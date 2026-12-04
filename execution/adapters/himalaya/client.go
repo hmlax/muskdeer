@@ -24,6 +24,8 @@ import (
 type Client struct {
 	washMarkets     sync.Map
 	washMarketLoads singleflight.Group
+	markets         sync.Map // symbol -> *marketRead
+	marketNow       func() time.Time
 	sdk             *orderclient.Client
 	guard           SubmissionGuard
 	timeout         time.Duration
@@ -50,9 +52,10 @@ func NewClient(ctx context.Context, cfg Config, guard SubmissionGuard) (*Client,
 		return nil, err
 	}
 	return &Client{
-		sdk:     sdk,
-		guard:   guard,
-		timeout: cfg.Timeout,
+		sdk:       sdk,
+		guard:     guard,
+		timeout:   cfg.Timeout,
+		marketNow: time.Now,
 	}, nil
 }
 

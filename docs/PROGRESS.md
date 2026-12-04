@@ -1,5 +1,11 @@
 # 当前进度
 
+## 2026-12-04 账户观察两步读取与GetMarket复用：源码验证
+
+- dw只读探针（98账户600次）：读账户中位387ms/P90 714ms，GetMarket 103/264、GetAccountForFund 120/295、ListOrdersForFund 91/248、ListPositionsForFund 122/283，Ping 88/219；2%被上游以ResourceExhausted（financial executor admission budget full）拒绝。
+- execution/adapters/himalaya：readSDK改为账户、挂单、行情（未复用时）并发后读持仓；GetMarket按品种复用1秒，仅健康回答，返回副本。
+- 测试：三读重叠且持仓在挂单之后、失败取消并等待兄弟调用且不缓存、1秒内复用/到期重读/按品种隔离、不复用不健康回答。go test -race ./execution/... 与execution集成（-race）通过；make contract-check通过，make lint 0新增。
+
 ## 2026-12-04 dw 铺单由近到远发布
 
 - 06:13 UTC发布1ebfffb镜像，仅execution变化，healthy、0重启。盘口订单ID显示较近档先下比例BTC 69%/ETH 60%（发布前46–57%/42–43%），最优档早于最远档55%/52%（发布前16–29%）。同期BTC/ETH价差P90 75/13跳，一侧为空0。详见docs/DW_DEPLOYMENT.md。
