@@ -35,6 +35,9 @@ type quoteCycle struct {
 	// touchClamps holds, per side, the price placed one tick inside a stale
 	// opposite order in place of a blocked best target this round.
 	touchClamps map[domain.Side]decimal.Decimal
+	// retired holds the own orders whose cancellation this round's
+	// retirement acknowledged, for the same-round refill.
+	retired []*commonv1.VenueOrder
 	// budget is the account policy read by this round while its writer holds
 	// the fund gate. Policy updates and account disabling take the same gate,
 	// so it is the current policy for every send of this round.

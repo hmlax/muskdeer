@@ -39,7 +39,13 @@ func (r *Runtime) maintainCurrentDepth(ctx context.Context, cycle *quoteCycle, w
 		return nil, quoteFailed(quoteStepFill, err)
 	}
 	result, err := r.finishQuoteDepth(ctx, cycle, wanted)
-	return result, quoteFailed(quoteStepRetirement, err)
+	if err != nil {
+		return nil, quoteFailed(quoteStepRetirement, err)
+	}
+	if err := r.refillAfterRetirement(ctx, cycle); err != nil {
+		return nil, quoteFailed(quoteStepFill, err)
+	}
+	return result, nil
 }
 
 func (r *Runtime) fillQuoteDepth(ctx context.Context, cycle *quoteCycle) error {

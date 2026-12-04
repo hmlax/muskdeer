@@ -1,5 +1,10 @@
 # 当前进度
 
+## 2026-12-04 撤出交叉单后同轮补单：源码验证
+
+- execution/venue新增refillAfterRetirement：撤单回执确认的自有单曾阻挡缺失目标且源价未移动时，同轮在去掉已撤订单的视图上再执行一次补单；cancelQuoteRetirements只记录回执成功的撤单批次。
+- 测试：同轮补单（解除阻挡/不交叉/非挂起/仍被未撤单阻挡时只贴近/未确认撤单）、撤单失败不记录；go test -race ./execution/...、execution集成（-race）、make lint（0新增）、contract-check通过。TestWashObservationDistinguishesLocalDeadline全量并发时再次偶发，单独重跑通过，未改动。
+
 ## 2026-12-04 贴近单取消梯子范围限制
 
 - ff6e1ef在dw发布后（09:37 UTC）快照时间序列显示：快速移动时对侧旧单远在新梯子之外，首版“贴近单须在本侧梯子范围内”使其几乎不触发（如源51025时自有买单停在51005约3秒，旧卖单51006–51019）。取消该限制，其余条件不变；新增梯子外贴近测试，go test -race ./execution/...、venue集成（-race）、make lint（0新增）、contract-check通过。

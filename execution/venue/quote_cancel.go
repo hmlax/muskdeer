@@ -43,6 +43,8 @@ func (r *Runtime) cancelQuoteRetirements(ctx context.Context, cycle *quoteCycle,
 		if err := r.cancelQuoteWave(ctx, cycle.lease, cycle.profile, batch, cycle.result); err != nil {
 			return err
 		}
+		// Only acknowledged cancellations may stop blocking a same-round refill.
+		cycle.retired = append(cycle.retired, batch...)
 	}
 	return nil
 }
