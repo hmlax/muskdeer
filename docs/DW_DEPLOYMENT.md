@@ -12,6 +12,12 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-04 账户观察改用GetFundSnapshotForFund
+
+execution更新为`muskdeer-execution:fundsnap-20261204-370f658ae512-wip-64f026b2277f`（08:23:20 UTC），其余服务不变。代码提交`370f658ae512`，主目录实际源码摘要`64f026b2277f`（同上口径），SDK副本摘要`50ee6c1bc7ac`。归档两端sha256一致（`7a1521da…`）；发布前上游8080可达、只读探针确认上游已提供GetFundSnapshot（中位62ms/P90 178ms）；Compose仅execution三行变化，新容器healthy、重启0次，无Unimplemented。不运行迁移，参数/启停/历史不变。私有备份及探针位于`.deploy/fundsnap-20261204`、`.deploy/acct-read-20261204`。
+
+前后各150秒（`gap-20261203/pre4-*`、`post5-*`）：一轮开始到首笔发出中位222→148ms；读账户超时108→49；轮次16,531→20,961。两窗上游下单本身变慢（SDK下单中位128ms，此前71–88ms；Ping仍为64ms），下单17,494→15,696、补单发送位超期843→1,184、下单UNKNOWN 23→68，受上游下单路径限制，不单独归因于本次读取改动。
+
 ## 2026-12-04 账户观察两步读取与GetMarket复用
 
 execution更新为`muskdeer-execution:acct-read-20261204-5d5fd863c826-wip-151fe183ba19`（07:21:31 UTC），其余服务不变。代码提交`5d5fd863c826`，主目录实际源码摘要`151fe183ba19`（同上口径）。归档两端sha256一致（`dd382ad7…`）；发布前上游8080可达；Compose仅execution三行变化，新容器healthy、重启0次。不运行迁移，参数/启停/历史不变。私有备份及只读探针位于`.deploy/acct-read-20261204`。

@@ -1,5 +1,9 @@
 # 当前进度
 
+## 2026-12-04 dw GetFundSnapshotForFund发布
+
+- 08:23 UTC发布370f658，仅execution变化，healthy、0重启。一轮开始到首笔发出中位222→148ms，读账户超时108→49/150秒，轮次增加约27%；同期上游下单路径变慢（SDK下单中位128ms），补单超期与UNKNOWN上升受其限制。详见docs/DW_DEPLOYMENT.md。
+
 ## 2026-12-04 账户观察改用GetFundSnapshotForFund：源码验证
 
 - dw只读探针确认上游已提供GetFundSnapshot：中位62ms/P90 178ms，原两步179/352ms，持仓一致、挂单差异来自读取时刻不同。
