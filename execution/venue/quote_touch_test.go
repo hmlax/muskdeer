@@ -11,7 +11,7 @@ import (
 	"github.com/hmlax/muskdeer/deer/trading/native"
 )
 
-func TestFullQuoteSideRefreshesBestPriceBeforeItsOuterEdge(t *testing.T) {
+func TestQuoteSideRefreshesBestPriceBeforeItsOuterEdge(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"full", "shallow_ask", "duplicate_bid", "foreign_bid", "unsafe_bid", "ack_only_bid"} {
 		t.Run(kind, func(t *testing.T) {
@@ -21,28 +21,26 @@ func TestFullQuoteSideRefreshesBestPriceBeforeItsOuterEdge(t *testing.T) {
 			switch kind {
 			case "shallow_ask":
 				cycle.snapshot.Orders = cycle.snapshot.Orders[:4]
-				// Its visible ask is already beyond the outer target edge.
 				wantAsk = "100.1"
 			case "duplicate_bid":
 				for _, order := range cycle.snapshot.Orders[:3] {
 					order.Price = "98.9"
 				}
-				// One unique safe outer price still supplies outer coverage.
 				wantBid = "99.9"
 			case "foreign_bid":
 				for _, order := range cycle.snapshot.Orders[:3] {
 					order.ClientId = "other_instance"
 				}
-				wantBid = "99.7"
+				wantBid = "99.9"
 			case "unsafe_bid":
 				for _, order := range cycle.snapshot.Orders[:3] {
 					order.Price = "100.2"
 				}
-				wantBid = "99.7"
+				wantBid = "99.9"
 			case "ack_only_bid":
 				cycle.snapshot.Orders = cycle.snapshot.Orders[3:]
 				cycle.admitted = cycle.targets[:3]
-				wantBid = "99.7"
+				wantBid = "99.9"
 			}
 			first := make(map[string]string)
 			seen := make(map[*common.VenueTarget]bool)
@@ -107,7 +105,7 @@ func TestShallowRefillAlsoCoversMissingOppositeBestPrice(t *testing.T) {
 	cycle := fullQuoteTouchCycle(20)
 	cycle.snapshot.Orders = cycle.snapshot.Orders[:21]
 	ordered := cycle.quoteMakerMaintenanceOrder()
-	for index, want := range []string{"102", "100.1", "99.9"} {
+	for index, want := range []string{"100.1", "100.2", "99.9"} {
 		if ordered[index].Price != want {
 			t.Fatalf("first wave[%d]=%s, want %s: shallow coverage and opposite touch must share the wave", index, ordered[index].Price, want)
 		}
@@ -121,5 +119,31 @@ func TestShallowRefillAlsoCoversMissingOppositeBestPrice(t *testing.T) {
 	}
 	if len(seen) != len(cycle.targets) {
 		t.Fatal("touch allocation dropped configured depth")
+	}
+}
+
+func TestShallowSideRefillsBestPriceFirstWithOrWithoutOuterCoverage(t *testing.T) {
+	t.Parallel()
+	for _, keepOuter := range []bool{true, false} {
+		for _, side := range []domain.Side{domain.SideBuy, domain.SideSell} {
+			cycle := fullQuoteTouchCycle(20)
+			index, best, second := 19, "99.9", "99.8"
+			if side == domain.SideSell {
+				index, best, second = 39, "100.1", "100.2"
+			}
+			cycle.snapshot.Orders = nil
+			if keepOuter {
+				cycle.snapshot.Orders = []*common.VenueOrder{fullQuoteTouchCycle(20).snapshot.Orders[index]}
+			}
+			var got []string
+			for _, target := range cycle.quoteMakerMaintenanceOrder() {
+				if target.Side == string(side) {
+					got = append(got, target.Price)
+				}
+			}
+			if len(got) < 2 || got[0] != best || got[1] != second {
+				t.Fatalf("%s outer=%t dispatch %v, want %s then %s", side, keepOuter, got, best, second)
+			}
+		}
 	}
 }

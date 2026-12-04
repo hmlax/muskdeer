@@ -11,7 +11,7 @@ import (
 	"github.com/hmlax/muskdeer/deer/trading/native"
 )
 
-func TestMissingQuoteRefillCoversBothPriceEdgesBeforeSizeRefresh(t *testing.T) {
+func TestMissingQuoteRefillWalksOutwardFromBestPrice(t *testing.T) {
 	t.Parallel()
 	var targets []*common.VenueTarget
 	for _, side := range []domain.Side{domain.SideBuy, domain.SideSell} {
@@ -33,35 +33,18 @@ func TestMissingQuoteRefillCoversBothPriceEdgesBeforeSizeRefresh(t *testing.T) {
 		snapshot: &common.VenueSnapshot{},
 	}
 	ordered := cycle.quoteMakerMaintenanceOrder()
-	for index, want := range []string{"98", "102", "99.9", "100.1"} {
-		if ordered[index].Price != want {
-			t.Fatalf("refill[%d] = %s, want %s: first wave must cover both the outer edge and best price", index, ordered[index].Price, want)
+	if len(ordered) != len(targets) {
+		t.Fatalf("refill has %d proposals, want %d", len(ordered), len(targets))
+	}
+	for index, target := range ordered {
+		level := decimal.NewFromInt(int64(index/2 + 1)).Shift(-1)
+		side, want := domain.SideBuy, decimal.NewFromInt(100).Sub(level)
+		if index%2 != 0 {
+			side, want = domain.SideSell, decimal.NewFromInt(100).Add(level)
 		}
-	}
-	seen := make(map[*common.VenueTarget]bool)
-	for _, target := range ordered {
-		if seen[target] {
-			t.Fatal("refill duplicated a proposal")
+		if target.Side != string(side) || target.Price != want.String() {
+			t.Fatalf("refill[%d] = %s %s, want %s %s: both sides must walk outward from the best price", index, target.Side, target.Price, side, want)
 		}
-		seen[target] = true
-	}
-	if len(seen) != len(targets) {
-		t.Fatal("refill omitted a configured price level")
-	}
-	// The last replacement in a full side has only one bridge slot. A near-only
-	// seed is already crossed by this next frame, while an outer seed survives.
-	best := map[domain.Side]decimal.Decimal{
-		domain.SideBuy:  decimal.RequireFromString("100.5"),
-		domain.SideSell: decimal.RequireFromString("100.6"),
-	}
-	ask := &common.VenueOrder{
-		Side:             ordered[1].Side,
-		Price:            ordered[1].Price,
-		Quantity:         ordered[1].Quantity,
-		ExecutedQuantity: "0",
-	}
-	if _, safe := bridgePrice(ask, best, decimal.NewFromInt(100)); !safe {
-		t.Fatal("first ask replacement was lost before deeper refill could begin")
 	}
 }
 

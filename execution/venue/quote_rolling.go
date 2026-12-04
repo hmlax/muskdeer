@@ -114,30 +114,21 @@ func quoteMaintenanceOrder(targets []*commonv1.VenueTarget, snapshot *commonv1.V
 	return append(missing, refresh...)
 }
 
+// Missing levels are dispatched from each side's best price outward, nearest
+// first. The shallower side leads; a missing opposite touch joins the first
+// wave before a shallow side's deeper levels consume it.
 func (cycle *quoteCycle) quoteMakerMaintenanceOrder() []*commonv1.VenueTarget {
 	missing, refresh := quoteMaintenanceTargets(cycle.targets, cycle.snapshot)
 	depth := cycle.visibleQuoteDepth()
 	if depth == nil {
 		depth = make(map[domain.Side]int)
 	}
-	desired := make(map[domain.Side]int)
-	for _, target := range cycle.targets {
-		desired[domain.Side(target.Side)]++
-	}
-	bestFirst := cycle.visibleOuterQuoteCoverage()
-	for side, count := range desired {
-		bestFirst[side] = bestFirst[side] || depth[side] >= count
-	}
-	queues := make(map[domain.Side][]*commonv1.VenueTarget)
-	for _, target := range quoteCoverageOrder(missing, bestFirst) {
-		side := domain.Side(target.Side)
-		queues[side] = append(queues[side], target)
-	}
+	queues := quoteNearestFirst(missing)
 	best := quoteBestTargets(cycle.targets)
 	touch := make(map[domain.Side]*commonv1.VenueTarget)
 	for _, target := range missing {
 		side := domain.Side(target.Side)
-		if bestFirst[side] && target == best[side] {
+		if target == best[side] {
 			touch[side] = target
 		}
 	}
@@ -146,11 +137,30 @@ func (cycle *quoteCycle) quoteMakerMaintenanceOrder() []*commonv1.VenueTarget {
 		side := quoteMaintenanceSide(queues, depth, touch, len(ordered))
 		ordered = append(ordered, queues[side][0])
 		queues[side] = queues[side][1:]
-		// Shallow coverage comes first; the same wave also reserves a missing
-		// opposite touch before deeper levels consume the remaining requests.
 		depth[side]++
 	}
 	return append(ordered, refresh...)
+}
+
+// quoteNearestFirst groups targets by side, each sorted from the best price
+// outward: bids descending, asks ascending.
+func quoteNearestFirst(targets []*commonv1.VenueTarget) map[domain.Side][]*commonv1.VenueTarget {
+	queues := make(map[domain.Side][]*commonv1.VenueTarget)
+	for _, target := range targets {
+		side := domain.Side(target.Side)
+		queues[side] = append(queues[side], target)
+	}
+	for side, quotes := range queues {
+		sort.SliceStable(quotes, func(i, j int) bool {
+			left, _ := native.Value(quotes[i].Price, false, false)
+			right, _ := native.Value(quotes[j].Price, false, false)
+			if side == domain.SideBuy {
+				return left.GreaterThan(right)
+			}
+			return left.LessThan(right)
+		})
+	}
+	return queues
 }
 
 func quoteBestTargets(targets []*commonv1.VenueTarget) map[domain.Side]*commonv1.VenueTarget {
@@ -169,8 +179,8 @@ func quoteBestTargets(targets []*commonv1.VenueTarget) map[domain.Side]*commonv1
 func quoteMaintenanceSide(queues map[domain.Side][]*commonv1.VenueTarget, depth map[domain.Side]int, touch map[domain.Side]*commonv1.VenueTarget, selected int) domain.Side {
 	const shallowProposalsBeforeOppositeTouch = 2
 
-	// Two proposals cover the shallow side's outer edge and its best price.
-	// An outer-covered opposite side need not wait for an entire depth rebuild.
+	// After two proposals on the shallow side, a missing opposite best price
+	// must not wait for that side's entire depth rebuild.
 	if selected == shallowProposalsBeforeOppositeTouch {
 		for _, side := range []domain.Side{domain.SideBuy, domain.SideSell} {
 			if len(queues[side]) > 0 && queues[side][0] == touch[side] {
@@ -206,51 +216,6 @@ func quoteMaintenanceTargets(targets []*commonv1.VenueTarget, snapshot *commonv1
 		}
 	}
 	return missing, refresh
-}
-
-// A side without stable outer coverage seeds its outer edge first. Existing
-// visible coverage, including a shallow side's far bridge, lets the best price
-// lead without spending the first scarce SDK slot on another outer quote.
-func quoteCoverageOrder(targets []*commonv1.VenueTarget, bestFirst map[domain.Side]bool) []*commonv1.VenueTarget {
-	sides := make([][]*commonv1.VenueTarget, 2)
-	for _, target := range targets {
-		side := 0
-		if target.Side == string(domain.SideSell) {
-			side = 1
-		}
-		sides[side] = append(sides[side], target)
-	}
-	for side, quotes := range sides {
-		sort.SliceStable(quotes, func(i, j int) bool {
-			left, _ := native.Value(quotes[i].Price, false, false)
-			right, _ := native.Value(quotes[j].Price, false, false)
-			if side == 0 {
-				return left.GreaterThan(right)
-			}
-			return left.LessThan(right)
-		})
-	}
-	ordered := make([]*commonv1.VenueTarget, 0, len(targets))
-	for level := range max(len(sides[0]), len(sides[1])) {
-		for side, quotes := range sides {
-			if level >= len(quotes) {
-				continue
-			}
-			kind := domain.SideBuy
-			if side == 1 {
-				kind = domain.SideSell
-			}
-			index := level
-			if !bestFirst[kind] {
-				index = len(quotes) - 1 - level/2
-				if level%2 != 0 {
-					index = level / 2
-				}
-			}
-			ordered = append(ordered, quotes[index])
-		}
-	}
-	return ordered
 }
 
 func (cycle *quoteCycle) canPlace(target *commonv1.VenueTarget) bool {

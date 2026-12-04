@@ -1,5 +1,11 @@
 # 当前进度
 
+## 2026-12-04 铺单由近到远：源码验证
+
+- 用户要求铺单从最优价向两侧由近到远。execution/venue：quoteMakerMaintenanceOrder每侧缺失档一律按最优价向外排序，删除外沿优先的visibleOuterQuoteCoverage/quoteCoverageOrder；浅侧先发、对侧最优价插入及数量刷新排后保持。
+- 测试：TestMissingQuoteRefillWalksOutwardFromBestPrice（空盘为买1、卖1、买2、卖2…）、TestShallowSideRefillsBestPriceFirstWithOrWithoutOuterCoverage；原外沿优先期望改为最优价先发。
+- 验证：go test -race ./execution/... 通过；execution/venue完整集成（-race）通过；make contract-check通过，make lint 0新增。
+
 ## 2026-12-03 dw 交叉下限5档发布、上游中断与复测
 
 - 07:03 UTC发布c687a07镜像时上游订单服务（192.168.100.73）gRPC中断，execution启动连接检查失败循环重启；曾误回退到先铺新梯镜像（同样失败），确认上游原因后07:05重新应用本版本。约07:35上游恢复、execution healthy，期间38次重启、约32分钟无发单。
