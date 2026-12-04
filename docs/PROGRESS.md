@@ -1,5 +1,9 @@
 # 当前进度
 
+## 2026-12-04 dw 铺单由近到远发布
+
+- 06:13 UTC发布1ebfffb镜像，仅execution变化，healthy、0重启。盘口订单ID显示较近档先下比例BTC 69%/ETH 60%（发布前46–57%/42–43%），最优档早于最远档55%/52%（发布前16–29%）。同期BTC/ETH价差P90 75/13跳，一侧为空0。详见docs/DW_DEPLOYMENT.md。
+
 ## 2026-12-04 铺单由近到远：源码验证
 
 - 用户要求铺单从最优价向两侧由近到远。execution/venue：quoteMakerMaintenanceOrder每侧缺失档一律按最优价向外排序，删除外沿优先的visibleOuterQuoteCoverage/quoteCoverageOrder；浅侧先发、对侧最优价插入及数量刷新排后保持。
