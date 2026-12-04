@@ -32,6 +32,9 @@ type quoteCycle struct {
 	retained        *quoteRetention
 	result          *executionvenuev1.QuoteResult
 	admitted        []*commonv1.VenueTarget
+	// touchClamps holds, per side, the price placed one tick inside a stale
+	// opposite order in place of a blocked best target this round.
+	touchClamps map[domain.Side]decimal.Decimal
 	// budget is the account policy read by this round while its writer holds
 	// the fund gate. Policy updates and account disabling take the same gate,
 	// so it is the current policy for every send of this round.

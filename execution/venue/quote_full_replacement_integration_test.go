@@ -60,3 +60,35 @@ func TestMakerExtraReplacementStopsAtBudgetWithoutFailingTheRound(t *testing.T) 
 		})
 	}
 }
+
+// A stale own ask that crosses the new best bid must not leave the bid side
+// far from the venue touch: the round places the bid one tick inside it.
+func TestMakerBlockedBestBidQuotesOneTickInsideStaleAsk(t *testing.T) {
+	runtime, cycle, client, _ := batchQuoteSetup(t.Context(), t, 2)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	close(client.release)
+	cycle.fullReplacement = true
+	cycle.snapshot.Orders = append(cycle.snapshot.Orders, &common.VenueOrder{
+		OrderId:          "stale_ask",
+		ClientId:         native.InstanceClientPrefix(cycle.profile) + "stale_ask",
+		Side:             string(domain.SideSell),
+		Price:            "98.5",
+		Quantity:         "0.1",
+		ExecutedQuantity: "0",
+		Status:           native.StatusOpen,
+	})
+	// Give the bid side a deeper level so the clamp stays inside its ladder.
+	cycle.targets = append(cycle.targets, &common.VenueTarget{Side: string(domain.SideBuy), Price: "98", Quantity: "0.1"})
+	if err := runtime.fillQuoteDepth(ctx, cycle); err != nil {
+		t.Fatal(err)
+	}
+	close(client.started)
+	sent := make(map[string]bool)
+	for request := range client.started {
+		sent[string(request.Side)+"/"+request.Price.String()] = true
+	}
+	if !sent["BUY/98.4"] || sent["BUY/99"] || !sent["SELL/101.1"] || !cycle.retained.pending {
+		t.Fatalf("sent %v pending=%v, want clamped bid 98.4 and ask 101.1 with the touch still pending", sent, cycle.retained.pending)
+	}
+}

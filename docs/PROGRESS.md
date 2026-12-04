@@ -1,5 +1,11 @@
 # 当前进度
 
+## 2026-12-04 被阻挡最优价贴近旧单：源码验证
+
+- dw价差分类（300秒，spread6）：BTC 31%、ETH 9%采样超20跳，主因是一侧新最优价被本基金对侧交叉旧单的自成交检查拒绝。
+- execution/venue新增clampedTouch：被阻挡的最优目标改发到对侧最近旧单内一跳，受目标价、步长、梯子范围、本侧现有最优及canPlace约束；needsQuoteTouch把贴近价视为紧急。
+- 测试：买/卖两侧贴近一跳、七种不适用情形、紧急发送标记、补单集成（陈旧卖单98.5时发98.4买单与卖单、保持挂起）；go test -race ./execution/...、execution集成（-race）通过；make contract-check通过，make lint 0新增。集成全量并发时TestWashObservationDistinguishesLocalDeadline偶发一次（150ms期限竞争，单独10次全过，未改动）。
+
 ## 2026-12-04 dw GetFundSnapshotForFund发布
 
 - 08:23 UTC发布370f658，仅execution变化，healthy、0重启。一轮开始到首笔发出中位222→148ms，读账户超时108→49/150秒，轮次增加约27%；同期上游下单路径变慢（SDK下单中位128ms），补单超期与UNKNOWN上升受其限制。详见docs/DW_DEPLOYMENT.md。

@@ -1,5 +1,7 @@
 # Muskdeer — Codex 工作约定
 
+2026-12-04 用户要求处理买一卖一价差。直发market_maker补单某侧最优目标因与本基金未撤出的对侧旧单自成交被拒绝时，改发同数量贴近单：买单价=对侧活跃/已接纳卖单最低价−一跳，卖单价=买单最高价+一跳；仅当不比目标更激进、对齐步长、在本侧梯子范围内、比本侧现有最优更近且原自成交/容量检查通过时发送，每侧每轮最多一笔，按缺失最优价紧急发送，本轮保持挂起。预算、新鲜度、配置检查、单一写入者、UNKNOWN不重发、发送上限及退旧规则不变；仅部署dw execution。见docs/DIRECT_MAKER_QUOTES.md。
+
 2026-12-04 用户要求改用上游GetFundSnapshotForFund读取资金、持仓和活跃订单。execution himalaya适配器每轮账户观察改为一次GetFundSnapshotForFund（上游单次资金准入、同一资金快照捕获账户/活跃订单/持仓）与GetMarket（未复用时）并发，不再调用GetAccountForFund、ListOrdersForFund、ListPositionsForFund；挂单与持仓来自同一时刻，替代此前“先挂单后持仓”的顺序读取。用户/资金/品种身份校验、GetMarket 1秒复用、快照2秒有效期及撤单路径ReadOrders不变。deer/third_party/lukla-go同步为本机Himalaya SDK工作树（c40aa72加未提交GetFundSnapshot等改动）原样副本，不修改SDK协议。仅部署dw execution。见docs/DIRECT_MAKER_QUOTES.md。
 
 2026-12-04 用户要求缩短每轮账户观察并直接改造。execution himalaya适配器读账户由三步改为两步：GetAccountForFund、ListOrdersForFund及（未复用时）GetMarket并发，ListPositionsForFund仍在挂单读取完成后执行，“先挂单后持仓”保守顺序不变；任一失败取消并等待全部兄弟调用，不读持仓。GetMarket按品种复用最多1秒（仅复用健康且品种一致的回答，失败/不健康不缓存，返回副本），用户明确接受品种规则、健康状态和标记价最多比本轮观察早1秒；资金、挂单、持仓每轮仍现读，快照有效期仍从本轮读取开始计2秒。替代每轮现读GetMarket及账户先于挂单读取的约定；撤单路径ReadOrders、WashTrade规则缓存不变。仅部署dw execution。见docs/DIRECT_MAKER_QUOTES.md。

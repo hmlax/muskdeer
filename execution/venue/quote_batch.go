@@ -40,6 +40,9 @@ func (cycle *quoteCycle) needsQuoteDepth() bool {
 // bypasses optional refresh admission; an existing touch with a size change
 // remains optional. Another actor's order cannot stand in for our replacement.
 func (cycle *quoteCycle) needsQuoteTouch(request gateway.QuoteRequest) bool {
+	if clamp, ok := cycle.touchClamps[request.Side]; ok && clamp.Equal(request.Price) {
+		return true // A clamped best price stands in for a blocked touch.
+	}
 	best := quoteBestTargets(cycle.targets)[request.Side]
 	price, err := native.Value(best.GetPrice(), false, false)
 	if err != nil || !price.Equal(request.Price) {
@@ -103,7 +106,15 @@ func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) e
 			}
 			if !cycle.canPlace(target) {
 				cycle.retained.pending = true
-				continue
+				// A stale opposite order still blocks this side's best price:
+				// quote one tick inside it so the venue spread stays tight.
+				if target = cycle.clampedTouch(target); target == nil {
+					continue
+				}
+				if cycle.touchClamps == nil {
+					cycle.touchClamps = make(map[domain.Side]decimal.Decimal)
+				}
+				cycle.touchClamps[domain.Side(target.Side)], _ = native.Value(target.Price, false, false)
 			}
 			deadline, bounded := ctx.Deadline()
 			remaining := time.Until(time.UnixMilli(min(cycle.authority.Book.ValidUntilMs, cycle.snapshot.ValidUntilMs)))
