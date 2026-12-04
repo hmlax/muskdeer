@@ -1,6 +1,6 @@
 # Muskdeer — Codex 工作约定
 
-2026-12-04 用户要求处理买一卖一价差。直发market_maker补单某侧最优目标因与本基金未撤出的对侧旧单自成交被拒绝时，改发同数量贴近单：买单价=对侧活跃/已接纳卖单最低价−一跳，卖单价=买单最高价+一跳；仅当不比目标更激进、对齐步长、在本侧梯子范围内、比本侧现有最优更近且原自成交/容量检查通过时发送，每侧每轮最多一笔，按缺失最优价紧急发送，本轮保持挂起。预算、新鲜度、配置检查、单一写入者、UNKNOWN不重发、发送上限及退旧规则不变；仅部署dw execution。见docs/DIRECT_MAKER_QUOTES.md。
+2026-12-04 用户要求处理买一卖一价差。直发market_maker补单某侧最优目标因与本基金未撤出的对侧旧单自成交被拒绝时，改发同数量贴近单：买单价=对侧活跃/已接纳卖单最低价−一跳，卖单价=买单最高价+一跳；仅当不比目标更激进、对齐步长、比本侧现有最优更近（可位于新梯子之外）且原自成交/容量检查通过时发送，每侧每轮最多一笔，按缺失最优价紧急发送，本轮保持挂起。预算、新鲜度、配置检查、单一写入者、UNKNOWN不重发、发送上限及退旧规则不变；仅部署dw execution。见docs/DIRECT_MAKER_QUOTES.md。
 
 2026-12-04 用户要求改用上游GetFundSnapshotForFund读取资金、持仓和活跃订单。execution himalaya适配器每轮账户观察改为一次GetFundSnapshotForFund（上游单次资金准入、同一资金快照捕获账户/活跃订单/持仓）与GetMarket（未复用时）并发，不再调用GetAccountForFund、ListOrdersForFund、ListPositionsForFund；挂单与持仓来自同一时刻，替代此前“先挂单后持仓”的顺序读取。用户/资金/品种身份校验、GetMarket 1秒复用、快照2秒有效期及撤单路径ReadOrders不变。deer/third_party/lukla-go同步为本机Himalaya SDK工作树（c40aa72加未提交GetFundSnapshot等改动）原样副本，不修改SDK协议。仅部署dw execution。见docs/DIRECT_MAKER_QUOTES.md。
 

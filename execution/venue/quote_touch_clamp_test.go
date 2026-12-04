@@ -62,7 +62,7 @@ func TestBlockedBestPriceQuotesOneTickInsideStaleOppositeOrder(t *testing.T) {
 
 func TestTouchClampNeverAppliesWhereItCannotHelp(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"not_best", "not_blocked", "outside_ladder", "own_already_close", "admitted_already_close", "no_tick", "bad_tick_alignment"} {
+	for _, kind := range []string{"not_best", "not_blocked", "own_already_close", "admitted_already_close", "no_tick", "bad_tick_alignment"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			cycle := clampCycle()
@@ -74,9 +74,6 @@ func TestTouchClampNeverAppliesWhereItCannotHelp(t *testing.T) {
 			case "not_blocked":
 				cycle.snapshot.Orders = nil
 				restingOrder(cycle, "ask", domain.SideSell, "100.0")
-			case "outside_ladder":
-				cycle.snapshot.Orders = nil
-				restingOrder(cycle, "stale", domain.SideSell, "99.6") // clamp 99.5 < deepest bid 99.7
 			case "own_already_close":
 				restingOrder(cycle, "bid", domain.SideBuy, "99.7")
 			case "admitted_already_close":
@@ -113,5 +110,18 @@ func TestClampedTouchSendsAsUrgentBestPrice(t *testing.T) {
 	cycle.touchClamps = map[domain.Side]decimal.Decimal{domain.SideBuy: price}
 	if !cycle.needsQuoteTouch(request) {
 		t.Fatal("clamped best price was not urgent")
+	}
+}
+
+// After a fast move the stale opposite order can lie far beyond the new
+// ladder; the side still quotes one tick inside it instead of staying behind.
+func TestTouchClampFollowsStaleOrderBeyondTheLadder(t *testing.T) {
+	t.Parallel()
+	cycle := clampCycle()
+	restingOrder(cycle, "stale", domain.SideSell, "98.0")
+	restingOrder(cycle, "old_bid", domain.SideBuy, "97.0")
+	clamped := cycle.clampedTouch(quoteBestTargets(cycle.targets)[domain.SideBuy])
+	if clamped == nil || clamped.Price != "97.9" {
+		t.Fatalf("clamp beyond the ladder = %v, want 97.9", clamped)
 	}
 }

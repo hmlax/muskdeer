@@ -13,8 +13,10 @@ import (
 // the side's best target would self-cross an older opposite order that has
 // not been retired yet, it returns a copy of that target moved to one tick
 // inside the nearest such order. The copy is never more aggressive than the
-// target (it cannot cross the source), stays within the side's target range,
-// and is offered only when it improves this side's current best order. It
+// target (it cannot cross the source) and is offered only when it improves
+// this side's current best order. After a fast move the stale order can lie
+// beyond the new ladder; the clamp may then sit below (bids) or above (asks)
+// every target, which is still less aggressive than any of them. It
 // returns nil when no clamp applies; the caller then skips the target as
 // before.
 func (cycle *quoteCycle) clampedTouch(target *commonv1.VenueTarget) *commonv1.VenueTarget {
@@ -47,9 +49,6 @@ func (cycle *quoteCycle) clampedTouch(target *commonv1.VenueTarget) *commonv1.Ve
 	}
 	if owned && !closer(clamp, own) {
 		return nil // This side already quotes at least as close.
-	}
-	if !cycle.ladderReaches(side, clamp) {
-		return nil
 	}
 	clamped := proto.CloneOf(target)
 	clamped.Price = clamp.String()
@@ -90,19 +89,4 @@ func (cycle *quoteCycle) touchBounds(side domain.Side) (nearest, own decimal.Dec
 		}
 	}
 	return nearest, own, blocked, owned, true
-}
-
-// ladderReaches reports whether some target on side lies at or beyond price,
-// so price stays within that side's ladder.
-func (cycle *quoteCycle) ladderReaches(side domain.Side, price decimal.Decimal) bool {
-	for _, other := range cycle.targets {
-		value, err := native.Value(other.Price, false, false)
-		if err != nil {
-			return false
-		}
-		if domain.Side(other.Side) == side && (side == domain.SideBuy && !value.GreaterThan(price) || side == domain.SideSell && !value.LessThan(price)) {
-			return true
-		}
-	}
-	return false
 }
