@@ -12,6 +12,12 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-04 被阻挡最优价贴近旧单
+
+execution两次更新，其余服务不变，不运行迁移，参数/启停/历史不变：09:37:02 UTC `muskdeer-execution:touch-clamp-20261204-ff6e1ef86700-wip-b38ead32f09a`（归档sha256 `440a9322…`），09:46:19 UTC取消梯子范围限制后为`muskdeer-execution:touch-clamp2-20261204-4fac4873b304-wip-b625f184397d`（`6077fc3d…`）。两次均两端校验一致、Compose仅execution三行变化、healthy、重启0次。私有备份位于`.deploy/touch-clamp-20261204`、`.deploy/touch-clamp2-20261204`。
+
+价差采样（`gap-20261203/clamppre`、`clamppost2`、`clamp2post`；盘口与快照非同一时刻读取，另按快照内自有挂单计算）：BTC盘口买一卖一超20跳 发布前29%（90样本）→首版22%（150）→取消范围限制后17%（298），自有挂单价差恰为1跳 56%→67%；ETH 3%/7%/5%，随行情波动无明显变化。剩余宽价差主要发生在交叉旧单撤出后到下一轮对侧新价上盘之间（一轮约0.5–1秒，受dw到上游的Wi-Fi往返限制）；clamp2post出现BTC/ETH各2次单侧空盘样本。
+
 ## 2026-12-04 账户观察改用GetFundSnapshotForFund
 
 execution更新为`muskdeer-execution:fundsnap-20261204-370f658ae512-wip-64f026b2277f`（08:23:20 UTC），其余服务不变。代码提交`370f658ae512`，主目录实际源码摘要`64f026b2277f`（同上口径），SDK副本摘要`50ee6c1bc7ac`。归档两端sha256一致（`7a1521da…`）；发布前上游8080可达、只读探针确认上游已提供GetFundSnapshot（中位62ms/P90 178ms）；Compose仅execution三行变化，新容器healthy、重启0次，无Unimplemented。不运行迁移，参数/启停/历史不变。私有备份及探针位于`.deploy/fundsnap-20261204`、`.deploy/acct-read-20261204`。
