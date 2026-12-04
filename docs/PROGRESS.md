@@ -1,5 +1,9 @@
 # 当前进度
 
+## 2026-12-04 dw 账户观察两步读取发布
+
+- 07:21 UTC发布5d5fd86，仅execution变化，healthy、0重启。一轮开始到首笔发出中位265→163ms，读账户超时201→78/150秒，完成轮次增加约21%；源收到→发出耗时不变，补单发送位超期未下降（源窗口主要被顺序子波消耗）。详见docs/DW_DEPLOYMENT.md。
+
 ## 2026-12-04 账户观察两步读取与GetMarket复用：源码验证
 
 - dw只读探针（98账户600次）：读账户中位387ms/P90 714ms，GetMarket 103/264、GetAccountForFund 120/295、ListOrdersForFund 91/248、ListPositionsForFund 122/283，Ping 88/219；2%被上游以ResourceExhausted（financial executor admission budget full）拒绝。

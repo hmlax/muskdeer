@@ -12,6 +12,14 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-04 账户观察两步读取与GetMarket复用
+
+execution更新为`muskdeer-execution:acct-read-20261204-5d5fd863c826-wip-151fe183ba19`（07:21:31 UTC），其余服务不变。代码提交`5d5fd863c826`，主目录实际源码摘要`151fe183ba19`（同上口径）。归档两端sha256一致（`dd382ad7…`）；发布前上游8080可达；Compose仅execution三行变化，新容器healthy、重启0次。不运行迁移，参数/启停/历史不变。私有备份及只读探针位于`.deploy/acct-read-20261204`。
+
+发布前只读探针（98账户600次，`acct1`）：读账户中位387ms/P90 714ms；Ping 88/219ms；2%被上游`ResourceExhausted: financial executor admission budget full`拒绝。
+
+前后各150秒对比（`gap-20261203/pre2-*`、`post3-*`；BTC/ETH/HYPE逐笔，98品种日志首错）：一轮开始到首笔发出中位265→163ms；读账户超时（observation DeadlineExceeded）201→78；轮次19,816+618→22,894+1,065（RUNNING 618→1,065）。源收到→SDK发出中位376→372ms、P90 756→749ms基本不变：每轮读完账户后才取最新目标，账户读取多数不占源有效期，源窗口主要被后续顺序子波消耗；补单发送位等待超期460→536（随轮次增加），下单34,086→30,494笔与行情活跃度有关，不单独归因。
+
 ## 2026-12-04 铺单由近到远
 
 execution更新为`muskdeer-execution:near-first-20261204-1ebfffb85417-wip-8ca62f70a6ef`（06:13:54 UTC），其余服务不变。代码提交`1ebfffb85417`，主目录实际源码摘要`8ca62f70a6ef`（同上口径）。归档两端sha256一致（`d1f11fa6…`）；发布前上游8080可达、旧容器healthy；Compose仅execution三行变化，新容器healthy、重启0次。不运行迁移，参数/启停/历史不变。私有备份位于`.deploy/near-first-20261204`。
