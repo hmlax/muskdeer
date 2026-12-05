@@ -103,11 +103,11 @@ LIVE 工厂只创建对应固定公开TLS适配；REPLAY 工厂要求显式bid/a
 
 REST按尝试开始到下一次尝试开始的750ms节奏刷新（长排队后重新入FIFO尾部），避免成功HTTP耗时再叠加完整等待而产生可避免的过期。REST在750ms没有已接纳WS更新时独立等待共享准入，最多每品种一笔排队或读取。预算仍每125ms发放一个名额，显式FIFO且取消会移除等待者，不预占未来配额；共享429/418冷却延长时会唤醒已排队队首重新核验。WS恢复会取消该品种尚在排队/读取的冗余REST，因此繁忙兜底不能阻塞新的WS帧发布。排队不是观察：500ms HTTP期限与原1.5秒观察期限从准入后的真实请求开始算；保留交易所事件/序列，读取失败不刷新缓存时间，已排队时长不能伪造为新鲜观察。
 
-同源备用接入仍为同一币安USDm品种的REST，不改所选行情源或在未知域名间切换。官方深度20 REST权重为2，接口配额仍由服务实际限制决定，详见[币安市场数据接口](https://developers.binance.me/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data)。保持8次/秒意味着98品种同时只能经REST恢复时，一次公平覆盖至少12.25秒；FIFO避免饥饿，不提供全体1.5秒内恢复保证。全部通道失效仍使源过期并触发既有风险保护，不能把延长旧书有效期作为容灾。
+同源备用接入仍为同一币安USDm品种的REST，不改所选行情源或在未知域名间切换。官方深度20 REST权重为2，接口配额仍由服务实际限制决定，详见[币安市场数据接口](https://developers.binance.me/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data)。保持8次/秒意味着98品种同时只能经REST恢复时，容量折算全体覆盖约需12.25秒；FIFO避免饥饿，不提供全体1.5秒内恢复保证。全部通道失效仍使源过期并触发既有风险保护，不能把延长旧书有效期作为容灾。
 
 事件market.source.failed记录ws_dial/ws_read/ws_decode/rest_admission/rest_http/rest_decode、原因类别、HTTP状态、WS关闭码、重连次数、排队和Retry-After冷却；ws_ready标记重连后首次有效WS帧，fallback/recovered标记协调器接纳通道切换。只保留安全类别与数值，不记录原始异常、响应、URL或帧体。应用配置、策略参数和启停继续使用原权威。
 
-回归先复现WS握手失败令REST直接死亡、500ms排队期限无法发起真实HTTP；修复后覆盖反复WS失败下连续新鲜REST、WS恢复不受排队阻塞且取消冗余工作、失败不续期、共享限流、队首取消、98等待者公平前进、冷却动态延长、诊断脱敏和日志失败退出。market全包-race含goleak、全仓普通测试、生成检查及lint通过。本阶段只有源码完成，实际dw发布与观察见后续部署记录。
+回归先复现WS握手失败令REST直接死亡、500ms排队期限无法发起真实HTTP；修复后覆盖反复WS失败下连续新鲜REST、WS恢复不受排队阻塞且取消冗余工作、失败不续期、共享限流、队首取消、98等待者公平前进、冷却动态延长、诊断脱敏和日志失败退出。market全包-race含goleak、全仓普通测试、生成检查及lint通过。已仅部署dw market并完成前后五分钟及最终版一分钟只读补验；实际版本、完整分母和剩余限制见[部署记录](DW_DEPLOYMENT.md#2026-12-05-源深度-ws-独立恢复与-rest-公平兜底)。
 
 2026-12-05 发布后诊断额外确认：币安人生USDT 的 REST 查询原先直接拼接非 ASCII symbol，持续被 HTTP 400 拒绝。查询值现用 URL 百分号编码，服务端解码身份保持；本地回归和 dw 同源公开接口只读 HTTP 200 验证通过，不改品种绑定、参数或账户状态。
 
