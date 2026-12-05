@@ -12,6 +12,12 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-05 批量下单按调用计发送名额
+
+execution更新为`muskdeer-execution:batch-calls-20261205-898beea9827d-wip-68236b03e7b2`（05:46:45 UTC，归档sha256 `e8e157d2…`），其余服务不变；两端校验一致、Compose仅execution三行变化、healthy、重启0次，不运行迁移，参数/启停/历史不变。私有备份位于`.deploy/batch-calls-20261205`。
+
+150秒QuoteFlow（`gap-20261203/stage8`，对比批量版`stage6`、整波版`stage7`）：源收到→回执中位576/635→478ms、P90 944/964→792ms；轮内排队中位390/270→210ms，波次间隔4/146→11ms，接纳→首发68ms；单次批量调用中位146ms（批量版93ms，调用更满）。完成轮次增至422（BTC/ETH/HYPE），同窗全部品种下单109,699、撤单108,500（批量版44,190/约68,000）。补单超期1,765/2,033→208；新增QUOTE_TARGET_EXPIRED 111，source/protection阶段OUTCOME_UNKNOWN 58/63（批量版10/6），需继续观察上游负载。价差（`callspread`）：BTC超20跳17%（P90 52跳，无空盘），ETH 7%（批量版21%/10%）。
+
 ## 2026-12-05 发送波次整波预留
 
 execution更新为`muskdeer-execution:wave-full-20261205-141f5096ca94-wip-2712ac6beb77`（03:29:32 UTC，归档sha256 `e83f182a…`），其余服务不变；两端校验一致、Compose仅execution三行变化、healthy、重启0次，不运行迁移，参数/启停/历史不变。私有备份位于`.deploy/wave-full-20261205`。
