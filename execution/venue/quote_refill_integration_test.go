@@ -187,8 +187,13 @@ func TestRefillUsesNewestTargetForTheBlockedSideOnly(t *testing.T) {
 				}
 			}
 			previous := cycle.plan
-			if err := runtime.refillAdopted(ctx, cycle, retired, view, plan, book); err != nil {
+			outcome, err := runtime.refillAdopted(ctx, cycle, retired, view, plan, book)
+			if err != nil {
 				t.Fatal(err)
+			}
+			if wantOutcome := map[string]string{"newest": refillNewestFill, "unblocked": refillNewestUnblocked, "already_resting": refillNewestUnblocked,
+				"still_blocked": refillNewestClampOlder, "invalid_target": refillNewestTargets}[kind]; outcome != wantOutcome {
+				t.Fatalf("%s: outcome %q, want %q", kind, outcome, wantOutcome)
 			}
 			close(client.started)
 			sent := make(map[string]bool)

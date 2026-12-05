@@ -60,6 +60,9 @@ type Runtime struct {
 	cutover            atomic.Bool
 	lastObservation    atomic.Int64
 	mailbox            *quoteMailbox
+	// refillStats counts same-round refill outcomes for QUOTE_REFILL_STATS;
+	// only the direct maker's single round writer touches it.
+	refillStats *quoteRefillStats
 }
 
 // Dependencies are borrowed once; the worker owns only the adapter connection it dials.

@@ -125,6 +125,16 @@ dw重新观察（BTC 150秒盘口+QuoteFlow）：价差超20跳占16–24%（P90
 - 只补被已撤单阻挡的一侧（`blockedSides`），使用最新目标价格；另一侧保留本轮已铺单，由下一轮按最新目标处理。补单仍走原发送路径：新鲜度、自成交（仍被未撤旧单挡住时只发贴近单）、容量、预算、配置检查及单一写入者不变，UNKNOWN不重发。
 - 源读取、权威或目标校验失败时跳过补单，本轮保持挂起，不触发保护；价格未动时仍按本轮目标补单。
 
+### 同轮补单决策统计（2026-12-05 补充）
+
+最新目标补单上线后BTC首批单边的轮次中，35%没有补单、22%只补了1–4笔，dw不导出trace，span中的跳过原因不可见。每个直发铺单实例由单一轮次写入者每30秒输出一条`QUOTE_REFILL_STATS`（`all`为全部轮次，`first_fill_clamped`为首批已用贴近单、即一侧被挡的轮次）：
+
+- `complete`撤旧后无缺口；`nothing_retired`仍挂起但无已确认撤单；`retirement_failed`退旧步骤失败，未到补单。
+- `same_unblocked`/`same_fill`：价格未动时本轮目标未被已撤单阻挡/已补单。
+- `newest_source`/`newest_authority`/`newest_targets`/`newest_retention`/`newest_unblocked`：用最新目标时源读取、权威、目标校验、在位计算失败或无被已撤单阻挡的一侧。
+- `newest_fill`补了贴近单以外的订单；`newest_none`一笔未发；`newest_clamp_this_round`/`newest_clamp_older`只发了贴近单，挡住它的自有单价位属本轮首批目标/更早；`error`补单发送失败。
+- 仅诊断：标签不改变发送、撤单、保护或失败上报。
+
 ### 失败日志上游码与策略阶段（2026-12-05 补充）
 
 按调用计名额上线后（`stage8`）轮次OUTCOME_UNKNOWN总数下降（234→140），但集中到`source`（58）与`protection`（63）。排查结论：SUN/BSV/UB/Q/M等冷门品种外部源静默，market `GetBook`因盘口过期返回Unavailable，策略无法提交新目标，执行侧目标过期或source步骤失败后进入保护全撤；`cancelManaged`逐笔串行撤单，在本轮2秒期限内撤不完，期限到时在途撤单记为UNKNOWN（日志中目标过期后正好2.0秒）。上游指标显示收到的撤单全部applied/confirmed，属客户端未等到回执；同窗目标过期次数随时段变化（stage5–7每品种0–6次，stage8为7–14次），与批量下单改动无关。

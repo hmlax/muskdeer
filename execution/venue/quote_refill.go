@@ -24,10 +24,24 @@ import (
 // and budget checks bound every send. The round stays pending so the next
 // observation verifies what became visible.
 func (r *Runtime) refillAfterRetirement(ctx context.Context, cycle *quoteCycle) error {
+	if !r.directMaker() {
+		cycle.retired = nil
+		return nil
+	}
+	clamped := len(cycle.touchClamps) > 0
+	outcome, err := r.refill(ctx, cycle)
+	r.noteQuoteRefill(clamped, outcome, err)
+	return err
+}
+
+func (r *Runtime) refill(ctx context.Context, cycle *quoteCycle) (string, error) {
 	retired := cycle.retired
 	cycle.retired = nil
-	if !r.directMaker() || !cycle.retained.pending || len(retired) == 0 {
-		return nil
+	if !cycle.retained.pending {
+		return refillComplete, nil
+	}
+	if len(retired) == 0 {
+		return refillNothingRetired, nil
 	}
 	gone := make(map[string]bool, len(retired))
 	for _, order := range retired {
@@ -44,10 +58,10 @@ func (r *Runtime) refillAfterRetirement(ctx context.Context, cycle *quoteCycle) 
 		return r.refillFromNewestTarget(ctx, cycle, retired, view)
 	}
 	if len(blockedSides(cycle.targets, cycle.retained.targets, retired)) == 0 {
-		return nil
+		return refillSameUnblocked, nil
 	}
 	cycle.snapshot = view
-	return r.fillDirectQuoteDepth(ctx, cycle)
+	return refillSameFill, r.fillDirectQuoteDepth(ctx, cycle)
 }
 
 // refillFromNewestTarget fills, from the newest accepted target, only the
@@ -57,42 +71,33 @@ func (r *Runtime) refillAfterRetirement(ctx context.Context, cycle *quoteCycle) 
 // the next round reconciles it. Any read or validation failure skips the
 // refill and leaves the round pending: the refill is an optional same-round
 // shortcut and never triggers protection on its own.
-func (r *Runtime) refillFromNewestTarget(ctx context.Context, cycle *quoteCycle, retired []*commonv1.VenueOrder, view *commonv1.VenueSnapshot) error {
-	span := trace.SpanFromContext(ctx)
-	skip := func(reason string) error {
-		span.SetAttributes(attribute.String("quote.refill.newest", reason))
-		return nil
-	}
+func (r *Runtime) refillFromNewestTarget(ctx context.Context, cycle *quoteCycle, retired []*commonv1.VenueOrder, view *commonv1.VenueSnapshot) (string, error) {
 	fresh, err := r.book(ctx, cycle.profile.Symbol)
 	if err != nil {
-		return skip("source")
+		return refillNewestSource, nil
 	}
 	plan, book, err := r.adoptMakerIntent(ctx, cycle.profile, cycle.plan, fresh)
 	if err != nil {
-		return skip("authority")
+		return refillNewestAuthority, nil
 	}
 	return r.refillAdopted(ctx, cycle, retired, view, plan, book)
 }
 
 // refillAdopted runs the newest-target refill once plan and book passed the
-// same authority validation as a new round.
-func (r *Runtime) refillAdopted(ctx context.Context, cycle *quoteCycle, retired []*commonv1.VenueOrder, view *commonv1.VenueSnapshot, plan *executionvenuev1.QuotePlan, book *commonv1.VenueBook) error {
-	span := trace.SpanFromContext(ctx)
-	skip := func(reason string) error {
-		span.SetAttributes(attribute.String("quote.refill.newest", reason))
-		return nil
-	}
+// same authority validation as a new round. The returned outcome is a bounded
+// diagnostic label only.
+func (r *Runtime) refillAdopted(ctx context.Context, cycle *quoteCycle, retired []*commonv1.VenueOrder, view *commonv1.VenueSnapshot, plan *executionvenuev1.QuotePlan, book *commonv1.VenueBook) (string, error) {
 	wanted, err := r.targets(cycle.profile, plan)
 	if err != nil {
-		return skip("targets")
+		return refillNewestTargets, nil
 	}
 	retained, err := retainQuoteOrders(cycle.profile, quoteRetentionSnapshot(view, cycle.cancelling), wanted, true, r.cycleReplacementFraction(cycle))
 	if err != nil {
-		return skip("retention")
+		return refillNewestRetention, nil
 	}
 	sides := blockedSides(plan.Targets, retained.targets, retired)
 	if len(sides) == 0 {
-		return skip("unblocked")
+		return refillNewestUnblocked, nil
 	}
 	targets := make([]*commonv1.VenueTarget, 0, len(plan.Targets))
 	for _, target := range plan.Targets {
@@ -100,12 +105,17 @@ func (r *Runtime) refillAdopted(ctx context.Context, cycle *quoteCycle, retired 
 			targets = append(targets, target)
 		}
 	}
+	earlier := quoteTargetKeys(cycle.plan.GetTargets())
 	retained.pending = true
 	r.rememberQuotePlan(cycle.profile, plan, book)
 	cycle.plan, cycle.authority.Strategy, cycle.authority.Book = plan, plan.Strategy, book
 	cycle.targets, cycle.snapshot, cycle.retained, cycle.touchClamps = targets, view, retained, nil
-	span.SetAttributes(attribute.String("quote.refill.newest", "fill"), attribute.Int("quote.refill.targets", len(targets)))
-	return r.fillDirectQuoteDepth(ctx, cycle)
+	trace.SpanFromContext(ctx).SetAttributes(attribute.Int("quote.refill.targets", len(targets)))
+	before := cycle.result.Placed
+	if err := r.fillDirectQuoteDepth(ctx, cycle); err != nil {
+		return refillNewestFill, err
+	}
+	return cycle.newestRefillResult(cycle.result.Placed-before, earlier), nil
 }
 
 // blockedSides reports the sides with a target not already resting that would

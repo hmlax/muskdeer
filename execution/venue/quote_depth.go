@@ -40,6 +40,9 @@ func (r *Runtime) maintainCurrentDepth(ctx context.Context, cycle *quoteCycle, w
 	}
 	result, err := r.finishQuoteDepth(ctx, cycle, wanted)
 	if err != nil {
+		if r.directMaker() {
+			r.noteQuoteRefill(len(cycle.touchClamps) > 0, refillRetirementFailed, nil)
+		}
 		return nil, quoteFailed(quoteStepRetirement, err)
 	}
 	if err := r.refillAfterRetirement(ctx, cycle); err != nil {

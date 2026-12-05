@@ -1,5 +1,10 @@
 # 当前进度
 
+## 2026-12-05 同轮补单决策统计：源码验证
+
+- 补单函数返回有限结果标签，Runtime单写入者计数，每30秒输出QUOTE_REFILL_STATS并清零；退旧失败在maintainCurrentDepth计入。
+- 测试：统计按间隔输出一次并清零、错误计入error、首批贴近单分组；贴近单阻挡来源判定；最新目标补单各分支的结果标签。go test -race ./execution/...、execution/venue集成、make lint（0新增）通过。
+
 ## 2026-12-05 同轮补单改用最新目标：源码验证
 
 - refillAfterRetirement在价格已动时改走refillFromNewestTarget：读新源盘口、adoptMakerIntent校验、重算在位档位后只补被撤单阻挡的一侧（blockedSides）；失败跳过并保持挂起。
