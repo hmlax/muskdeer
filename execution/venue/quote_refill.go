@@ -3,9 +3,12 @@ package venue
 import (
 	"context"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 
 	commonv1 "github.com/hmlax/muskdeer/deer/pb/common/v1"
+	executionvenuev1 "github.com/hmlax/muskdeer/deer/pb/execution/venue/v1"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
 	"github.com/hmlax/muskdeer/deer/trading/native"
 )
@@ -14,14 +17,16 @@ import (
 // only because own orders crossed them, once this round's acknowledged
 // cancellations removed those orders. Without it the opposite side waited a
 // whole round with the crossing orders gone and its new price not yet up,
-// which left the widest spreads on dw. It runs only while this round's target
-// is still the newest; the fill's own freshness, self-crossing, capacity and
-// budget checks bound every send. The round stays pending so the next
+// which left the widest spreads on dw. While this round's target is still the
+// newest it refills that target. When a newer target is already waiting (on a
+// fast source nearly always) it refills from the newest one instead; see
+// refillFromNewestTarget. The fill's own freshness, self-crossing, capacity
+// and budget checks bound every send. The round stays pending so the next
 // observation verifies what became visible.
 func (r *Runtime) refillAfterRetirement(ctx context.Context, cycle *quoteCycle) error {
 	retired := cycle.retired
 	cycle.retired = nil
-	if !r.directMaker() || !cycle.retained.pending || !cycle.blockedByRetired(retired) || r.quotePriceMoved(cycle) {
+	if !r.directMaker() || !cycle.retained.pending || len(retired) == 0 {
 		return nil
 	}
 	gone := make(map[string]bool, len(retired))
@@ -35,23 +40,90 @@ func (r *Runtime) refillAfterRetirement(ctx context.Context, cycle *quoteCycle) 
 			view.Orders = append(view.Orders, order)
 		}
 	}
+	if r.quotePriceMoved(cycle) {
+		return r.refillFromNewestTarget(ctx, cycle, retired, view)
+	}
+	if len(blockedSides(cycle.targets, cycle.retained.targets, retired)) == 0 {
+		return nil
+	}
 	cycle.snapshot = view
 	return r.fillDirectQuoteDepth(ctx, cycle)
 }
 
-// blockedByRetired reports whether some target would self-cross one of the
-// retired orders, i.e. whether cancelling them unblocked a placement.
-func (cycle *quoteCycle) blockedByRetired(retired []*commonv1.VenueOrder) bool {
-	for _, target := range cycle.targets {
+// refillFromNewestTarget fills, from the newest accepted target, only the
+// sides whose targets the retired orders blocked. A fresh source book is read
+// and the target is admitted through the same authority, source and target
+// validation as a new round. The other side keeps what this round just placed;
+// the next round reconciles it. Any read or validation failure skips the
+// refill and leaves the round pending: the refill is an optional same-round
+// shortcut and never triggers protection on its own.
+func (r *Runtime) refillFromNewestTarget(ctx context.Context, cycle *quoteCycle, retired []*commonv1.VenueOrder, view *commonv1.VenueSnapshot) error {
+	span := trace.SpanFromContext(ctx)
+	skip := func(reason string) error {
+		span.SetAttributes(attribute.String("quote.refill.newest", reason))
+		return nil
+	}
+	fresh, err := r.book(ctx, cycle.profile.Symbol)
+	if err != nil {
+		return skip("source")
+	}
+	plan, book, err := r.adoptMakerIntent(ctx, cycle.profile, cycle.plan, fresh)
+	if err != nil {
+		return skip("authority")
+	}
+	return r.refillAdopted(ctx, cycle, retired, view, plan, book)
+}
+
+// refillAdopted runs the newest-target refill once plan and book passed the
+// same authority validation as a new round.
+func (r *Runtime) refillAdopted(ctx context.Context, cycle *quoteCycle, retired []*commonv1.VenueOrder, view *commonv1.VenueSnapshot, plan *executionvenuev1.QuotePlan, book *commonv1.VenueBook) error {
+	span := trace.SpanFromContext(ctx)
+	skip := func(reason string) error {
+		span.SetAttributes(attribute.String("quote.refill.newest", reason))
+		return nil
+	}
+	wanted, err := r.targets(cycle.profile, plan)
+	if err != nil {
+		return skip("targets")
+	}
+	retained, err := retainQuoteOrders(cycle.profile, quoteRetentionSnapshot(view, cycle.cancelling), wanted, true, r.cycleReplacementFraction(cycle))
+	if err != nil {
+		return skip("retention")
+	}
+	sides := blockedSides(plan.Targets, retained.targets, retired)
+	if len(sides) == 0 {
+		return skip("unblocked")
+	}
+	targets := make([]*commonv1.VenueTarget, 0, len(plan.Targets))
+	for _, target := range plan.Targets {
+		if sides[domain.Side(target.Side)] {
+			targets = append(targets, target)
+		}
+	}
+	retained.pending = true
+	r.rememberQuotePlan(cycle.profile, plan, book)
+	cycle.plan, cycle.authority.Strategy, cycle.authority.Book = plan, plan.Strategy, book
+	cycle.targets, cycle.snapshot, cycle.retained, cycle.touchClamps = targets, view, retained, nil
+	span.SetAttributes(attribute.String("quote.refill.newest", "fill"), attribute.Int("quote.refill.targets", len(targets)))
+	return r.fillDirectQuoteDepth(ctx, cycle)
+}
+
+// blockedSides reports the sides with a target not already resting that would
+// self-cross one of the retired orders, i.e. whose placement cancelling them
+// unblocked.
+func blockedSides(targets []*commonv1.VenueTarget, resting map[string]bool, retired []*commonv1.VenueOrder) map[domain.Side]bool {
+	sides := make(map[domain.Side]bool)
+	for _, target := range targets {
 		price, err := native.Value(target.Price, false, false)
-		if err != nil || cycle.retained.targets[target.Side+"/"+price.String()] {
+		if err != nil || resting[target.Side+"/"+price.String()] {
 			continue
 		}
 		for _, order := range retired {
 			if quoteBlocksPlacement(domain.Side(target.Side), price, domain.Side(order.Side), order.Price) {
-				return true
+				sides[domain.Side(target.Side)] = true
+				break
 			}
 		}
 	}
-	return false
+	return sides
 }

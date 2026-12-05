@@ -1,5 +1,10 @@
 # 当前进度
 
+## 2026-12-05 同轮补单改用最新目标：源码验证
+
+- refillAfterRetirement在价格已动时改走refillFromNewestTarget：读新源盘口、adoptMakerIntent校验、重算在位档位后只补被撤单阻挡的一侧（blockedSides）；失败跳过并保持挂起。
+- 测试：最新目标只补阻挡侧并采纳目标、未阻挡/已在位/仍被未撤单挡住（只发贴近单）/目标越界不发；去掉侧过滤的变异会被测试发现。go test -race ./execution/...、execution集成（himalaya的TestWashObservationDistinguishesLocalDeadline全量并发下偶发失败，单独重跑3次通过，与本改动无关）、make lint（0新增）通过。
+
 ## 2026-12-05 dw 行情独立恢复发布与验收
 
 - 仅market更新至e5e7697加主目录原56份未提交修改的真实摘要0849558cadd7，归档校验一致、healthy、0重启，其他容器身份/启动时间/重启保持。四个实现步骤feb3d49、48a64a8、8fbd61e、e5e7697均已推送并核对工作分支。
