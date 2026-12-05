@@ -1,5 +1,10 @@
 # 当前进度
 
+## 2026-12-05 批量下单整梯一波：源码验证
+
+- 新增`maximumQuoteBatchWave=64`（单测与SDK `MaxBatchPlaceOrders`绑定）；`fillDirectQuoteDepth`按`quotePlacementWave`决定每波准备笔数，批量客户端+共享预算为64，其余仍8；`reserveQuoteBatchWave`取至多64笔、调用数不超上限的最长前缀，回退路径仍至多8笔。撤单波次不变。
+- 测试：16笔双向梯子一波两次调用（买卖各8笔）、部分失败按16笔两名额加入、72笔时第二波前读配置拒绝（首波64笔已发）、20/20一波两名额、40/40与65笔截到64笔；可选刷新仍一波至多4笔。go test -race ./execution/...、execution集成、make lint（0新增）、make contract-check通过。
+
 ## 2026-12-05 同轮补单决策统计：源码验证
 
 - 补单函数返回有限结果标签，Runtime单写入者计数，每30秒输出QUOTE_REFILL_STATS并清零；退旧失败在maintainCurrentDepth计入。

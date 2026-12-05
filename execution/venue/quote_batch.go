@@ -16,7 +16,11 @@ import (
 
 // These bounds limit concurrent transport operations, never configured instances.
 const (
-	maximumQuoteWave                   = 8
+	maximumQuoteWave = 8
+	// maximumQuoteBatchWave bounds one placement wave sent through BatchPlace.
+	// It equals the upstream per-call limit, so even a one-group wave fits a
+	// single call. Each call still takes one send slot.
+	maximumQuoteBatchWave              = 64
 	maximumConcurrentQuoteSends        = 128
 	maximumConcurrentQuotePreparations = 128
 	maximumOptionalQuoteSends          = 4
@@ -92,12 +96,32 @@ func (cycle *quoteCycle) visibleQuoteDepth() map[domain.Side]int {
 	return visible
 }
 
+// quoteBatchClient returns the session client when this runtime sends
+// placements through BatchPlace: the client supports it and placements are
+// bounded by the shared call-weighted budget (or no bound at all).
+func (r *Runtime) quoteBatchClient() (gateway.QuoteBatchClient, bool) {
+	client, batching := r.client.Load().Client.(gateway.QuoteBatchClient)
+	return client, batching && (r.quoteBudget != nil || r.quoteSlots == nil)
+}
+
+// quotePlacementWave is how many prepared placements one wave carries. A
+// batching runtime sends a wave as one BatchPlace call per group (usually one
+// per side), so the whole ladder goes in about two calls instead of waves of
+// maximumQuoteWave orders, each waiting for the previous one to return.
+func (r *Runtime) quotePlacementWave() int {
+	if _, batching := r.quoteBatchClient(); batching {
+		return maximumQuoteBatchWave
+	}
+	return maximumQuoteWave
+}
+
 func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) error {
 	cycle.targets = cycle.quoteMakerMaintenanceOrder()
 	for cursor := 0; cursor < len(cycle.targets); {
 		reserved := len(cycle.admitted)
-		requests := make([]gateway.QuoteRequest, 0, maximumQuoteWave)
-		for cursor < len(cycle.targets) && len(requests) < maximumQuoteWave {
+		wave := r.quotePlacementWave()
+		requests := make([]gateway.QuoteRequest, 0, wave)
+		for cursor < len(cycle.targets) && len(requests) < wave {
 			target := cycle.targets[cursor]
 			cursor++
 			price, _ := native.Value(target.Price, false, false)
@@ -167,8 +191,7 @@ func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) e
 func (r *Runtime) sendQuoteWave(ctx context.Context, cycle *quoteCycle, requests []gateway.QuoteRequest) error {
 	until := time.UnixMilli(min(cycle.authority.Book.GetValidUntilMs(), cycle.snapshot.GetValidUntilMs())).Add(-minimumLiveSDKWindow - 50*time.Millisecond)
 	for cursor := 0; cursor < len(requests); {
-		client, batching := r.client.Load().Client.(gateway.QuoteBatchClient)
-		batching = batching && (r.quoteBudget != nil || r.quoteSlots == nil)
+		client, batching := r.quoteBatchClient()
 		var work context.Context
 		var width int
 		var release func()

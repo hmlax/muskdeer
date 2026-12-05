@@ -226,13 +226,13 @@ func (r *Runtime) reserveQuoteWave(ctx context.Context, wanted int, operation st
 
 // reserveQuoteBatchWave reserves one slot per BatchPlace call: each call is
 // one in-flight upstream request however many orders it carries. The wave is
-// the longest prefix of at most maximumQuoteWave orders whose calls fit the
+// the longest prefix of at most maximumQuoteBatchWave orders whose calls fit the
 // process bound. Without the shared budget, or inside an already reserved
 // permit, it falls back to the per-order wave.
 func (r *Runtime) reserveQuoteBatchWave(ctx context.Context, requests []gateway.QuoteRequest, operation string, until time.Time) (context.Context, int, func(), error) {
-	wanted := min(maximumQuoteWave, len(requests))
+	wanted := min(maximumQuoteBatchWave, len(requests))
 	if r.quoteBudget == nil || quoteSendPermitFrom(ctx) != nil || wanted == 0 {
-		return r.reserveQuoteWave(ctx, wanted, operation, until)
+		return r.reserveQuoteWave(ctx, min(maximumQuoteWave, wanted), operation, until)
 	}
 	width, calls := quoteBatchPrefix(requests, wanted, r.quoteBudget.limit)
 	work, permit, err := r.acquireQuoteWave(ctx, calls, operation, until)

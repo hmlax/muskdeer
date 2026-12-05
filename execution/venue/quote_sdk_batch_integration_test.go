@@ -84,12 +84,13 @@ func TestMakerSDKBatchGroupsDirectionsAndPreservesPriceOrder(t *testing.T) {
 	if err := runtime.fillQuoteDepth(ctx, cycle); err != nil {
 		t.Fatal(err)
 	}
-	if cycle.result.Placed != 16 || client.singles.Load() != 0 || len(client.batches) >= 16 {
+	// One wave carries the whole two-sided ladder: one BatchPlace call per side.
+	if cycle.result.Placed != 16 || client.singles.Load() != 0 || len(client.batches) != 2 {
 		t.Fatalf("placed=%d single calls=%d batch calls=%d", cycle.result.Placed, client.singles.Load(), len(client.batches))
 	}
 	seen := make(map[string]bool)
 	for _, batch := range client.batches {
-		if len(batch) == 0 || len(batch) > maximumQuoteWave {
+		if len(batch) != 8 {
 			t.Fatalf("unexpected SDK batch size %d", len(batch))
 		}
 		previous := batch[0].Price
@@ -135,9 +136,9 @@ func TestMakerSDKBatchPartialFailureJoinsOtherDirectionWithoutRetry(t *testing.T
 			t.Fatal("both directions were not dispatched concurrently")
 		}
 	}
-	// Eight orders in two directional BatchPlace calls hold one slot per call.
-	if total != 8 || runtime.quoteBudget.active != 2 {
-		t.Fatalf("wave orders=%d reserved=%d, want 8 orders on 2 call slots", total, runtime.quoteBudget.active)
+	// Sixteen orders in two directional BatchPlace calls hold one slot per call.
+	if total != 16 || runtime.quoteBudget.active != 2 {
+		t.Fatalf("wave orders=%d reserved=%d, want 16 orders on 2 call slots", total, runtime.quoteBudget.active)
 	}
 	select {
 	case err := <-done:
@@ -145,7 +146,7 @@ func TestMakerSDKBatchPartialFailureJoinsOtherDirectionWithoutRetry(t *testing.T
 	default:
 	}
 	close(client.release)
-	if err := <-done; !errors.Is(err, domain.ErrOutcomeUnknown) || cycle.result.Placed != 7 || len(client.batches) != 2 || client.singles.Load() != 0 || client.active.Load() != 0 || runtime.quoteBudget.active != 0 {
+	if err := <-done; !errors.Is(err, domain.ErrOutcomeUnknown) || cycle.result.Placed != 15 || len(client.batches) != 2 || client.singles.Load() != 0 || client.active.Load() != 0 || runtime.quoteBudget.active != 0 {
 		t.Fatalf("err=%v placed=%d batches=%d singles=%d active=%d permits=%d", err, cycle.result.Placed, len(client.batches), client.singles.Load(), client.active.Load(), runtime.quoteBudget.active)
 	}
 }
@@ -208,7 +209,8 @@ func TestMakerSingleReplacementAlsoUsesBatchSDK(t *testing.T) {
 func TestMakerSDKBatchChecksCurrentConfigBetweenWaves(t *testing.T) {
 	for _, stopBefore := range []bool{true, false} {
 		t.Run(strconv.FormatBool(stopBefore), func(t *testing.T) {
-			runtime, cycle, client := makerBatchSetup(t, 16)
+			// One more wave than a single BatchPlace wave can carry.
+			runtime, cycle, client := makerBatchSetup(t, maximumQuoteBatchWave+8)
 			close(client.release)
 			stop := func() {
 				ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
@@ -247,7 +249,7 @@ func TestMakerSDKBatchChecksCurrentConfigBetweenWaves(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 			err := runtime.fillQuoteDepth(ctx, cycle)
-			want := uint32(8)
+			want := uint32(maximumQuoteBatchWave)
 			if stopBefore {
 				want = 0
 			}

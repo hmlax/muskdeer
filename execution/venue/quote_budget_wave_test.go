@@ -3,8 +3,11 @@ package venue
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	sdk "gitlab.com/himalaya/lukla-go"
 
 	"github.com/hmlax/muskdeer/deer/trading/domain"
 	"github.com/hmlax/muskdeer/deer/trading/venueconfig"
@@ -180,7 +183,7 @@ func TestBatchWaveReservesOneSlotPerCall(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	_, width, release, err := runtime.reserveQuoteBatchWave(ctx, batchRequests("BBBBSSSS"), quoteOperationPlace, time.Now().Add(time.Second))
-	if err != nil || width != maximumQuoteWave {
+	if err != nil || width != 8 {
 		t.Fatalf("width %d err %v, want the whole wave of 8 on two free slots", width, err)
 	}
 	if active, _ := budgetState(runtime.quoteBudget); active != 16 {
@@ -189,5 +192,37 @@ func TestBatchWaveReservesOneSlotPerCall(t *testing.T) {
 	release()
 	if active, _ := budgetState(runtime.quoteBudget); active != 14 {
 		t.Fatalf("wave leaked: active=%d", active)
+	}
+}
+
+// A batching wave carries a whole two-sided ladder on one slot per side, up to
+// the upstream per-call limit; the rest waits for the next wave.
+func TestBatchWaveCarriesWholeLadderUpToCallLimit(t *testing.T) {
+	if maximumQuoteBatchWave != sdk.MaxBatchPlaceOrders {
+		t.Fatalf("batch wave %d does not match the BatchPlace limit %d", maximumQuoteBatchWave, sdk.MaxBatchPlaceOrders)
+	}
+	for _, tc := range []struct {
+		buys, sells, want int
+	}{
+		{20, 20, 40},
+		{40, 40, maximumQuoteBatchWave},
+		{maximumQuoteBatchWave + 1, 0, maximumQuoteBatchWave},
+	} {
+		runtime := waveRuntime(maximumConcurrentQuoteSends)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		spec := strings.Repeat("B", tc.buys) + strings.Repeat("S", tc.sells)
+		_, width, release, err := runtime.reserveQuoteBatchWave(ctx, batchRequests(spec), quoteOperationPlace, time.Now().Add(time.Second))
+		cancel()
+		if err != nil || width != tc.want {
+			t.Fatalf("%d/%d: width %d err %v, want %d", tc.buys, tc.sells, width, err, tc.want)
+		}
+		calls := 1
+		if tc.sells > 0 {
+			calls = 2
+		}
+		if active, _ := budgetState(runtime.quoteBudget); active != calls {
+			t.Fatalf("%d/%d: active=%d, want one slot per call (%d)", tc.buys, tc.sells, active, calls)
+		}
+		release()
 	}
 }
