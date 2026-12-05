@@ -12,6 +12,12 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-05 同轮补单改用最新目标
+
+execution更新为`muskdeer-execution:newest-refill-20261205-71d1a2cfae6e-wip-732ff57efc3d`（08:16:44 UTC，归档sha256 `175d3b6b…`），其余服务不变；两端校验一致、Compose仅execution三行变化、healthy、重启0次，不运行迁移，参数/启停/历史不变。私有备份位于`.deploy/newest-refill-20261205`。
+
+对比（各200个BTC盘口样本+150秒QuoteFlow，`gap-20261203/spreadflow`→`newestflow`）：新补单在BTC 130轮中65轮触发，首轮单侧的54轮中19轮在同轮补齐缺侧，补单比首批晚约525ms落地（ETH 11/28、HYPE 10/31）。价差未见改善：超20跳16%→22%（P90 46→73跳）；按源价相邻样本移动分组，0–10跳12%→22%、10–50跳22%→23%、>50跳15%→22%；第二窗口波动更大（源移动P90 161→222跳/秒），样本量下差异在噪声范围内。
+
 ## 2026-12-05 源深度 WS 独立恢复与 REST 公平兜底
 
 本轮只更新 dw market，execution/strategy/portfolio、管理、上游及 PostgreSQL 容器在两次发布间的身份、启动时间与重启次数均保持。首次48a64a8构建先验证独立恢复；最终07:03:55 UTC（日本时间16:03:55）为 muskdeer-market:source-recovery-final-20261205-e5e7697d9e52-wip-0849558cadd7，镜像 a8308e7a4a16，主工作目录真实源码摘要 0849558cadd733ecd8f9b10d3d52cf091051c3cfdcf550f235d89786cc0418d1（含原56份未提交修改，并非仅提交SHA）。归档两端 sha256 b1d02daeabd8acf561f6a8f34e5fd8adaaf4dff0e1cc3cda1308073c9532875e 一致，Compose 差异仅 market 镜像与 VERSION/BUILD；最终 healthy、0重启。旧镜像、Compose、业务库约240MB备份及取证保存在私有 .deploy/source-recovery-20261205，不执行迁移或初始化。
