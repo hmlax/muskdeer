@@ -135,8 +135,9 @@ func TestMakerSDKBatchPartialFailureJoinsOtherDirectionWithoutRetry(t *testing.T
 			t.Fatal("both directions were not dispatched concurrently")
 		}
 	}
-	if total != 8 || runtime.quoteBudget.active != 8 {
-		t.Fatalf("wave orders=%d reserved=%d, want 8 logical sends", total, runtime.quoteBudget.active)
+	// Eight orders in two directional BatchPlace calls hold one slot per call.
+	if total != 8 || runtime.quoteBudget.active != 2 {
+		t.Fatalf("wave orders=%d reserved=%d, want 8 orders on 2 call slots", total, runtime.quoteBudget.active)
 	}
 	select {
 	case err := <-done:

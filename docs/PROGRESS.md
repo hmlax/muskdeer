@@ -1,5 +1,10 @@
 # 当前进度
 
+## 2026-12-05 批量下单按调用计发送名额：源码验证
+
+- reserveQuoteBatchWave按BatchPlace分组（quoteBatchPrefix）计名额，sendQuoteWave在批量客户端下使用；撤单与非批量路径仍按笔。原批量集成测试“8笔占8名额”断言随用户决定改为“8笔2次调用占2名额”。
+- 测试：前缀与分组计数、两侧满波仅占2名额即可启动；go test -race ./execution/...、execution集成（-race）、make lint（0新增）、contract-check通过。
+
 ## 2026-12-05 发送波次整波预留：源码验证
 
 - 批量下单后dw复测：70%批量调用只含1笔，轮内排队中位390ms。quoteSendBudget改为带权FIFO（acquireN），reserveQuoteWave一次预留整波；释放按权重归还，队首取消后重新放行。

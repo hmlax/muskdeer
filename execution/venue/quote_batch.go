@@ -167,7 +167,17 @@ func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) e
 func (r *Runtime) sendQuoteWave(ctx context.Context, cycle *quoteCycle, requests []gateway.QuoteRequest) error {
 	until := time.UnixMilli(min(cycle.authority.Book.GetValidUntilMs(), cycle.snapshot.GetValidUntilMs())).Add(-minimumLiveSDKWindow - 50*time.Millisecond)
 	for cursor := 0; cursor < len(requests); {
-		work, width, release, err := r.reserveQuoteWave(ctx, min(maximumQuoteWave, len(requests)-cursor), quoteOperationPlace, until)
+		client, batching := r.client.Load().Client.(gateway.QuoteBatchClient)
+		batching = batching && (r.quoteBudget != nil || r.quoteSlots == nil)
+		var work context.Context
+		var width int
+		var release func()
+		var err error
+		if batching {
+			work, width, release, err = r.reserveQuoteBatchWave(ctx, requests[cursor:], quoteOperationPlace, until)
+		} else {
+			work, width, release, err = r.reserveQuoteWave(ctx, min(maximumQuoteWave, len(requests)-cursor), quoteOperationPlace, until)
+		}
 		if err != nil {
 			return err
 		}
@@ -181,7 +191,7 @@ func (r *Runtime) sendQuoteWave(ctx context.Context, cycle *quoteCycle, requests
 		}
 		work = withQuoteConfigChecked(work)
 		results := make([]error, len(batch))
-		if client, ok := r.client.Load().Client.(gateway.QuoteBatchClient); ok && (r.quoteBudget != nil || r.quoteSlots == nil) {
+		if batching {
 			results = r.sendDirectQuoteBatches(work, cycle, client, batch)
 		} else {
 			// Legacy slot-only clients must acquire concurrently: preparing an

@@ -11,9 +11,38 @@ import (
 	"github.com/hmlax/muskdeer/execution/venue/gateway"
 )
 
+// quoteBatchKey identifies the requests one BatchPlace call may carry.
+type quoteBatchKey struct {
+	scope    gateway.Scope
+	side     domain.Side
+	leverage uint32
+}
+
+func quoteBatchKeyOf(request gateway.QuoteRequest) quoteBatchKey {
+	return quoteBatchKey{scope: request.Scope, side: request.Side, leverage: request.Leverage}
+}
+
+// quoteBatchPrefix returns the longest prefix of at most maxOrders requests
+// whose distinct BatchPlace calls fit maxCalls, and that call count.
+func quoteBatchPrefix(requests []gateway.QuoteRequest, maxOrders, maxCalls int) (int, int) {
+	seen := make(map[quoteBatchKey]bool)
+	width := 0
+	for _, request := range requests[:min(maxOrders, len(requests))] {
+		key := quoteBatchKeyOf(request)
+		if !seen[key] {
+			if len(seen) == maxCalls {
+				break
+			}
+			seen[key] = true
+		}
+		width++
+	}
+	return width, len(seen)
+}
+
 // sendDirectQuoteBatches groups only within an already budgeted wave. The
-// process permit counts orders, never RPCs; each optional member also retains
-// its own refresh slot. No state is mutated until all group owners have joined.
+// process permit counts one slot per BatchPlace call; each optional member
+// also retains its own refresh slot. No state is mutated until all group owners have joined.
 func (r *Runtime) sendDirectQuoteBatches(ctx context.Context, cycle *quoteCycle, client gateway.QuoteBatchClient, requests []gateway.QuoteRequest) []error {
 	results := make([]error, len(requests))
 	contexts := make([]context.Context, len(requests))
@@ -23,17 +52,12 @@ func (r *Runtime) sendDirectQuoteBatches(ctx context.Context, cycle *quoteCycle,
 			cleanups[i]()
 		}
 	}()
-	type batchKey struct {
-		scope    gateway.Scope
-		side     domain.Side
-		leverage uint32
-	}
 	type quoteGroup struct {
 		indices  []int
 		requests []gateway.QuoteRequest
 	}
 	var groups []quoteGroup
-	positions := make(map[batchKey]int)
+	positions := make(map[quoteBatchKey]int)
 	for i, request := range requests {
 		bounded, release, err := r.admitDirectQuote(ctx, cycle, request)
 		if err != nil {
@@ -42,11 +66,7 @@ func (r *Runtime) sendDirectQuoteBatches(ctx context.Context, cycle *quoteCycle,
 		}
 		contexts[i] = bounded
 		cleanups = append(cleanups, release)
-		key := batchKey{
-			scope:    request.Scope,
-			side:     request.Side,
-			leverage: request.Leverage,
-		}
+		key := quoteBatchKeyOf(request)
 		position, found := positions[key]
 		if !found {
 			position = len(groups)

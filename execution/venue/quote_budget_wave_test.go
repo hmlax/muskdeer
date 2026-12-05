@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hmlax/muskdeer/deer/trading/domain"
 	"github.com/hmlax/muskdeer/deer/trading/venueconfig"
+	"github.com/hmlax/muskdeer/execution/venue/gateway"
 )
 
 func waveRuntime(limit int) *Runtime {
@@ -129,5 +131,63 @@ func TestExpiredQueuedWaveReturnsNothingAndUnblocksPeers(t *testing.T) {
 	held.release()
 	if active, waiting := budgetState(runtime.quoteBudget); active != 0 || waiting != 0 {
 		t.Fatalf("active=%d waiting=%d after cleanup", active, waiting)
+	}
+}
+
+func batchRequests(spec string) []gateway.QuoteRequest {
+	var requests []gateway.QuoteRequest
+	for _, c := range spec {
+		request := gateway.QuoteRequest{Scope: Scope{UserID: 1, FundID: 1, Symbol: "BTCUSDT"}, Side: domain.SideBuy, Leverage: 10}
+		switch c {
+		case 'S':
+			request.Side = domain.SideSell
+		case 'L':
+			request.Leverage = 5
+		}
+		requests = append(requests, request)
+	}
+	return requests
+}
+
+func TestQuoteBatchPrefixCountsOneSlotPerBatchCall(t *testing.T) {
+	for _, tc := range []struct {
+		spec              string
+		orders, calls     int
+		wantWidth, wantRP int
+	}{
+		{"BBBBSSSS", 8, 128, 8, 2},
+		{"BBSSB", 8, 2, 5, 2},
+		{"BBSSB", 8, 1, 2, 1},
+		{"BLBS", 8, 128, 4, 3}, // A different leverage is its own call.
+		{"BBBBBBBBBB", 8, 128, 8, 1},
+	} {
+		width, calls := quoteBatchPrefix(batchRequests(tc.spec), tc.orders, tc.calls)
+		if width != tc.wantWidth || calls != tc.wantRP {
+			t.Fatalf("%s orders=%d calls=%d: width %d calls %d, want %d/%d", tc.spec, tc.orders, tc.calls, width, calls, tc.wantWidth, tc.wantRP)
+		}
+	}
+}
+
+// A full two-sided wave is two BatchPlace calls and needs two slots, not
+// eight: it starts while only two are free.
+func TestBatchWaveReservesOneSlotPerCall(t *testing.T) {
+	runtime := waveRuntime(16)
+	held, err := runtime.quoteBudget.acquireN(t.Context(), 14)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.release()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	_, width, release, err := runtime.reserveQuoteBatchWave(ctx, batchRequests("BBBBSSSS"), quoteOperationPlace, time.Now().Add(time.Second))
+	if err != nil || width != maximumQuoteWave {
+		t.Fatalf("width %d err %v, want the whole wave of 8 on two free slots", width, err)
+	}
+	if active, _ := budgetState(runtime.quoteBudget); active != 16 {
+		t.Fatalf("active=%d, want 14 held + 2 calls", active)
+	}
+	release()
+	if active, _ := budgetState(runtime.quoteBudget); active != 14 {
+		t.Fatalf("wave leaked: active=%d", active)
 	}
 }

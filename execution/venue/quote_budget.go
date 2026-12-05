@@ -5,6 +5,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/hmlax/muskdeer/execution/venue/gateway"
 )
 
 // Observation preparation and SDK waves use separate FIFO budgets. Preparation
@@ -215,6 +217,34 @@ func (r *Runtime) reserveQuoteWave(ctx context.Context, wanted int, operation st
 		width, release := quoteWaveSize(ctx, wanted)
 		return ctx, width, release, nil
 	}
+	work, permit, err := r.acquireQuoteWave(ctx, wanted, operation, until)
+	if err != nil {
+		return ctx, 0, nil, err
+	}
+	return work, permit.weight, permit.release, nil
+}
+
+// reserveQuoteBatchWave reserves one slot per BatchPlace call: each call is
+// one in-flight upstream request however many orders it carries. The wave is
+// the longest prefix of at most maximumQuoteWave orders whose calls fit the
+// process bound. Without the shared budget, or inside an already reserved
+// permit, it falls back to the per-order wave.
+func (r *Runtime) reserveQuoteBatchWave(ctx context.Context, requests []gateway.QuoteRequest, operation string, until time.Time) (context.Context, int, func(), error) {
+	wanted := min(maximumQuoteWave, len(requests))
+	if r.quoteBudget == nil || quoteSendPermitFrom(ctx) != nil || wanted == 0 {
+		return r.reserveQuoteWave(ctx, wanted, operation, until)
+	}
+	width, calls := quoteBatchPrefix(requests, wanted, r.quoteBudget.limit)
+	work, permit, err := r.acquireQuoteWave(ctx, calls, operation, until)
+	if err != nil {
+		return ctx, 0, nil, err
+	}
+	return work, width, permit.release, nil
+}
+
+// acquireQuoteWave reserves weight slots at once in FIFO order, waiting no
+// later than until.
+func (r *Runtime) acquireQuoteWave(ctx context.Context, weight int, operation string, until time.Time) (context.Context, *quoteSendPermit, error) {
 	queue := ctx
 	if !until.IsZero() {
 		var cancel context.CancelFunc
@@ -225,12 +255,12 @@ func (r *Runtime) reserveQuoteWave(ctx context.Context, wanted int, operation st
 	releaseQuotePreparation(queue)
 	// Reserve the whole wave at once. Taking one permit and borrowing the
 	// rest only while nobody queued left most dw waves with a single order.
-	permit, err := r.quoteBudget.acquireN(queue, wanted)
+	permit, err := r.quoteBudget.acquireN(queue, weight)
 	finish(err)
 	if err != nil {
-		return ctx, 0, nil, err
+		return ctx, nil, err
 	}
 	// Acquisition used its shorter queue deadline. The SDK call keeps the
 	// original parent and rechecks its unchanged source/account send window.
-	return withQuoteSendPermit(ctx, permit), permit.weight, permit.release, nil
+	return withQuoteSendPermit(ctx, permit), permit, nil
 }
