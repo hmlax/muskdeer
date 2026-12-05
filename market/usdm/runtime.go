@@ -155,6 +155,7 @@ func (r *Runtime) session(ctx context.Context, symbol string) error {
 	if r.snapshotAdmission != nil {
 		feed.snapshotAdmission = r.snapshotAdmission
 	}
+	feed.onEvent = r.sourceReporter(symbol)
 	return feed.Run(ctx, func(work context.Context, book *commonv1.VenueBook) error {
 		if r.cfg.InstanceID == 0 && time.Until(token.ExpiresAt) < r.cfg.Venue.LeaseTtl.AsDuration()/2 {
 			bounded, cancel := context.WithTimeout(work, r.cfg.OperationTimeout)

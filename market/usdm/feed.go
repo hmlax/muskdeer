@@ -29,6 +29,7 @@ type Feed struct {
 	snapshotURL       string
 	http              *http.Client
 	snapshotAdmission *snapshotBudget
+	onEvent           func(context.Context, sourceEvent) error
 }
 
 // NewFeed constructs no network connection or goroutine.
@@ -63,73 +64,67 @@ func NewFeed(symbol string) (*Feed, error) {
 	}, nil
 }
 
-// Run returns after its socket and cancellation callback are joined. Each frame
-// is a complete top-twenty observation. Stale/reversed sequence is rejected;
-// consumers receive no cached data after a session exits.
-func (f *Feed) Run(parent context.Context, publish func(context.Context, *commonv1.VenueBook) error) (result error) {
+// Run owns an independent reconnecting WS reader and same-source REST fallback.
+// Only this coordinator publishes; both input queues are one latest observation.
+// All readers, queued admissions and sockets are cancelled and joined on exit.
+func (f *Feed) Run(parent context.Context, publish func(context.Context, *commonv1.VenueBook) error) error {
 	if parent == nil || publish == nil {
 		return native.ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(parent)
-	updates := make(chan *commonv1.VenueBook, 1)
-	failures := make(chan error, 1)
-	var readers sync.WaitGroup
-	readers.Go(func() {
-		failures <- f.runFrames(ctx, func(work context.Context, data []byte, received time.Time) error {
-			book, err := Decode(data, f.symbol, received)
-			if err != nil {
-				return err
-			}
-			select {
-			case updates <- book:
-			default:
-				select {
-				case <-updates:
-				default:
-				}
-				select {
-				case updates <- book:
-				default:
-				}
-			}
-			return work.Err()
-		})
-	})
-	defer func() { cancel(); readers.Wait(); f.http.CloseIdleConnections() }()
-	timer := time.NewTimer(snapshotInterval)
-	defer timer.Stop()
+	wsUpdates := make(chan *commonv1.VenueBook, 1)
+	restUpdates := make(chan depthFallback, 1)
+	failures := make(chan error, 2)
+	activity := &depthActivity{
+		last: time.Now(),
+		wake: make(chan struct{}, 1),
+	}
+	var workers sync.WaitGroup
+	workers.Go(func() { failures <- f.reconnectDepth(ctx, wsUpdates) })
+	workers.Go(func() { failures <- f.fallbackDepth(ctx, activity, restUpdates) })
+	defer func() { cancel(); workers.Wait(); f.http.CloseIdleConnections() }()
 	var sequence int64
-	var cooldown time.Time
+	fallback := false
 	for {
 		var book *commonv1.VenueBook
+		var rest bool
+		var queued time.Duration
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case err := <-failures:
 			return err
-		case book = <-updates:
-		case <-timer.C:
-			if !time.Now().Before(cooldown) {
-				var err error
-				book, err = f.snapshot(ctx)
-				var limited *snapshotRateLimit
-				if errors.As(err, &limited) {
-					cooldown = limited.until
-				}
-			}
-			timer.Reset(snapshotInterval)
+		case book = <-wsUpdates:
+		case update := <-restUpdates:
+			book, queued, rest = update.book, update.waited, true
 		}
-		if book == nil || book.Sequence < sequence {
+		if book == nil || book.Sequence < sequence || book.ValidUntilMs <= time.Now().UnixMilli() {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		sequence = book.Sequence
+		if !rest {
+			activity.accept()
+		}
 		if err := publish(ctx, book); err != nil {
 			return err
 		}
-		timer.Reset(snapshotInterval)
+		sequence = book.Sequence
+		if rest && !fallback || !rest && fallback {
+			kind, stage := sourceRecovered, sourceStageWSRead
+			if rest {
+				kind, stage = sourceFallback, sourceStageREST
+			}
+			if err := f.notify(ctx, sourceEvent{
+				kind:   kind,
+				stage:  stage,
+				queued: queued,
+			}); err != nil {
+				return err
+			}
+		}
+		fallback = rest
 	}
 }
 
@@ -141,7 +136,7 @@ func (f *Feed) runFrames(parent context.Context, publish func(context.Context, [
 		_ = response.Body.Close()
 	}
 	if err != nil {
-		return err
+		return socketFailure(err, response)
 	}
 	conn.SetReadLimit(64 * 1024)
 	conn.SetPingHandler(func(data string) error {
@@ -167,7 +162,7 @@ func (f *Feed) runFrames(parent context.Context, publish func(context.Context, [
 		}
 		kind, data, err := conn.ReadMessage()
 		if err != nil {
-			return errors.Join(ctx.Err(), err)
+			return sourceError(sourceStageWSRead, errors.Join(ctx.Err(), err), 0)
 		}
 		if err := ctx.Err(); err != nil {
 			return err
