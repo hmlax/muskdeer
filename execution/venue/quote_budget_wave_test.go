@@ -1,0 +1,133 @@
+package venue
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/hmlax/muskdeer/deer/trading/venueconfig"
+)
+
+func waveRuntime(limit int) *Runtime {
+	return &Runtime{
+		cfg:         &venueconfig.RuntimeConfig{OperationTimeout: time.Second},
+		quoteBudget: newQuoteSendBudget(limit),
+	}
+}
+
+func budgetState(b *quoteSendBudget) (int, int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.active, len(b.waiting)
+}
+
+// On dw most waves went out with one order: a wave took one permit and could
+// borrow more only while nobody queued. A wave now reserves its whole width
+// in FIFO order, so it keeps all of it even when other funds are waiting.
+func TestQueuedWaveReservesItsWholeWidth(t *testing.T) {
+	runtime := waveRuntime(16)
+	held, err := runtime.quoteBudget.acquireN(t.Context(), 12)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type grant struct {
+		width   int
+		release func()
+		err     error
+	}
+	wave := make(chan grant, 1)
+	go func() {
+		_, width, release, err := runtime.reserveQuoteWave(t.Context(), maximumQuoteWave, quoteOperationPlace, time.Now().Add(time.Second))
+		wave <- grant{width, release, err}
+	}()
+	waitQuoteOwners(t, runtime.quoteBudget, 1)
+	// A later single-order owner queues behind the wave instead of taking
+	// the four free permits ahead of it.
+	single := make(chan grant, 1)
+	go func() {
+		_, width, release, err := runtime.reserveQuoteWave(t.Context(), 1, quoteOperationPlace, time.Now().Add(time.Second))
+		single <- grant{width, release, err}
+	}()
+	waitQuoteOwners(t, runtime.quoteBudget, 2)
+	if active, _ := budgetState(runtime.quoteBudget); active != 12 {
+		t.Fatalf("queued owners took %d permits before their turn", active-12)
+	}
+	held.release()
+	first := <-wave
+	if first.err != nil || first.width != maximumQuoteWave {
+		t.Fatalf("queued wave got width %d err %v, want the whole wave of %d", first.width, first.err, maximumQuoteWave)
+	}
+	second := <-single
+	if second.err != nil || second.width != 1 {
+		t.Fatalf("next owner width %d err %v", second.width, second.err)
+	}
+	if active, waiting := budgetState(runtime.quoteBudget); active != 9 || waiting != 0 {
+		t.Fatalf("active=%d waiting=%d, want 9 granted and nobody waiting", active, waiting)
+	}
+	first.release()
+	second.release()
+	if active, _ := budgetState(runtime.quoteBudget); active != 0 {
+		t.Fatalf("wave leaked %d permits", active)
+	}
+}
+
+func TestWaveWidthNeverExceedsTheProcessBound(t *testing.T) {
+	runtime := waveRuntime(3)
+	_, width, release, err := runtime.reserveQuoteWave(t.Context(), maximumQuoteWave, quoteOperationPlace, time.Now().Add(time.Second))
+	if err != nil || width != 3 {
+		t.Fatalf("width %d err %v, want the whole bound of 3", width, err)
+	}
+	release()
+	release() // Idempotent cleanup.
+	if active, _ := budgetState(runtime.quoteBudget); active != 0 {
+		t.Fatalf("leaked %d permits", active)
+	}
+}
+
+func TestExpiredQueuedWaveReturnsNothingAndUnblocksPeers(t *testing.T) {
+	runtime := waveRuntime(8)
+	held, err := runtime.quoteBudget.acquireN(t.Context(), 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	wave := make(chan error, 1)
+	go func() {
+		_, _, release, err := runtime.reserveQuoteWave(ctx, maximumQuoteWave, quoteOperationPlace, time.Now().Add(time.Second))
+		if release != nil {
+			release()
+		}
+		wave <- err
+	}()
+	waitQuoteOwners(t, runtime.quoteBudget, 1)
+	peer := make(chan error, 1)
+	go func() {
+		_, width, release, err := runtime.reserveQuoteWave(t.Context(), 2, quoteOperationPlace, time.Now().Add(time.Second))
+		if err == nil && width != 2 {
+			err = errors.New("peer did not get its width")
+		}
+		if release != nil {
+			release()
+		}
+		peer <- err
+	}()
+	waitQuoteOwners(t, runtime.quoteBudget, 2)
+	cancel()
+	if err := <-wave; !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled wave: %v", err)
+	}
+	// The head left; the two free permits now go to the waiting peer.
+	select {
+	case err := <-peer:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("a cancelled head kept blocking a peer that fits")
+	}
+	held.release()
+	if active, waiting := budgetState(runtime.quoteBudget); active != 0 || waiting != 0 {
+		t.Fatalf("active=%d waiting=%d after cleanup", active, waiting)
+	}
+}

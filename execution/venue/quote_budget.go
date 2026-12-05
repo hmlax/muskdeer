@@ -9,7 +9,8 @@ import (
 
 // Observation preparation and SDK waves use separate FIFO budgets. Preparation
 // ends before waiting for the first SDK wave, and never holds send capacity.
-// An SDK wave borrows spare capacity only without waiting peers.
+// An SDK wave reserves its whole width in FIFO order; a nested sender that
+// already holds a permit borrows spare capacity only without waiting peers.
 type quoteSendBudget struct {
 	mu      sync.Mutex
 	limit   int
@@ -20,11 +21,13 @@ type quoteSendBudget struct {
 type quoteSendWaiter struct {
 	ctx     context.Context
 	ready   chan struct{}
+	weight  int
 	granted bool // guarded by quoteSendBudget.mu
 }
 
 type quoteSendPermit struct {
 	budget   *quoteSendBudget
+	weight   int
 	waited   time.Duration
 	released atomic.Bool
 }
@@ -47,20 +50,28 @@ func newQuoteSendBudget(limit int) *quoteSendBudget {
 }
 
 func (b *quoteSendBudget) acquire(ctx context.Context) (*quoteSendPermit, error) {
+	return b.acquireN(ctx, 1)
+}
+
+// acquireN reserves weight permits at once, in FIFO order with every other
+// owner. The weight is capped at the budget limit so a wave can always run.
+func (b *quoteSendBudget) acquireN(ctx context.Context, weight int) (*quoteSendPermit, error) {
 	started := time.Now()
 	b.mu.Lock()
+	weight = max(1, min(weight, b.limit))
 	if err := quoteBudgetContextError(ctx); err != nil {
 		b.mu.Unlock()
 		return nil, err
 	}
-	if b.active < b.limit && len(b.waiting) == 0 {
-		b.active++
+	if b.active+weight <= b.limit && len(b.waiting) == 0 {
+		b.active += weight
 		b.mu.Unlock()
-		return &quoteSendPermit{budget: b}, nil
+		return &quoteSendPermit{budget: b, weight: weight}, nil
 	}
 	waiter := &quoteSendWaiter{
-		ctx:   ctx,
-		ready: make(chan struct{}),
+		ctx:    ctx,
+		ready:  make(chan struct{}),
+		weight: weight,
 	}
 	b.waiting = append(b.waiting, waiter)
 	b.mu.Unlock()
@@ -72,7 +83,7 @@ func (b *quoteSendBudget) acquire(ctx context.Context) (*quoteSendPermit, error)
 	defer b.mu.Unlock()
 	if err := quoteBudgetContextError(ctx); err != nil {
 		if waiter.granted {
-			b.give(1)
+			b.give(weight)
 		} else {
 			for i, candidate := range b.waiting {
 				if candidate == waiter {
@@ -82,25 +93,34 @@ func (b *quoteSendBudget) acquire(ctx context.Context) (*quoteSendPermit, error)
 					break
 				}
 			}
+			// A heavier head leaving can let lighter owners behind it fit.
+			b.give(0)
 		}
 		return nil, err
 	}
 	return &quoteSendPermit{
 		budget: b,
+		weight: weight,
 		waited: time.Since(started),
 	}, nil
 }
 
 // give is called with mu held. Only this owner closes waiter.ready, exactly once.
+// Owners are served strictly in FIFO order: the head waits until its whole
+// weight fits, and nobody behind it may take the capacity meanwhile.
 func (b *quoteSendBudget) give(count int) {
 	b.active -= count
-	for b.active < b.limit && len(b.waiting) > 0 {
+	for len(b.waiting) > 0 {
 		waiter := b.waiting[0]
+		live := quoteBudgetContextError(waiter.ctx) == nil
+		if live && b.active+waiter.weight > b.limit {
+			return
+		}
 		b.waiting[0] = nil
 		b.waiting = b.waiting[1:]
-		if quoteBudgetContextError(waiter.ctx) == nil {
+		if live {
 			waiter.granted = true
-			b.active++
+			b.active += waiter.weight
 		}
 		close(waiter.ready)
 	}
@@ -111,7 +131,7 @@ func (p *quoteSendPermit) release() {
 		return
 	}
 	p.budget.mu.Lock()
-	p.budget.give(1)
+	p.budget.give(p.weight)
 	p.budget.mu.Unlock()
 }
 
@@ -202,17 +222,15 @@ func (r *Runtime) reserveQuoteWave(ctx context.Context, wanted int, operation st
 		defer cancel()
 	}
 	finish := r.traceQuoteAdmissionStage(queue, "execution.quote.wave.admission", operation)
-	reserved, release, err := r.reserveQuoteSend(queue)
+	releaseQuotePreparation(queue)
+	// Reserve the whole wave at once. Taking one permit and borrowing the
+	// rest only while nobody queued left most dw waves with a single order.
+	permit, err := r.quoteBudget.acquireN(queue, wanted)
 	finish(err)
 	if err != nil {
 		return ctx, 0, nil, err
 	}
 	// Acquisition used its shorter queue deadline. The SDK call keeps the
 	// original parent and rechecks its unchanged source/account send window.
-	work := withQuoteSendPermit(ctx, quoteSendPermitFrom(reserved))
-	width, releaseExtra := quoteWaveSize(work, wanted)
-	return work, width, func() {
-		releaseExtra()
-		release()
-	}, nil
+	return withQuoteSendPermit(ctx, permit), permit.weight, permit.release, nil
 }
