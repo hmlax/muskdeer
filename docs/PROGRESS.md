@@ -1,5 +1,10 @@
 # 当前进度
 
+## 2026-12-05 撤单与批量调用分段统计：源码验证
+
+- himalaya适配器CancelQuote与SubmitQuoteBatch在调用方持有观察时记录建流/请求体/完成时间与阶段（批量沿用同一分发跟踪，未发出判定不变）；venue按实例累计`QUOTE_SEND_STATS`（发送池等待、建流、服务端往返、剩余期限、结果@阶段），每30秒输出并清零。
+- 测试：统计分段与按间隔输出清零；撤单被观察时成功/服务端超时（`receive_response`、仍单次发送、UNKNOWN不变）；批量被观察时回执不变；集成测试中16笔一波记2次调用与1次池等待、撤单确认/失败计数。go test -race ./execution/...、execution集成、make lint（0新增）、make contract-check通过。
+
 ## 2026-12-05 批量下单整梯一波：源码验证
 
 - 新增`maximumQuoteBatchWave=64`（单测与SDK `MaxBatchPlaceOrders`绑定）；`fillDirectQuoteDepth`按`quotePlacementWave`决定每波准备笔数，批量客户端+共享预算为64，其余仍8；`reserveQuoteBatchWave`取至多64笔、调用数不超上限的最长前缀，回退路径仍至多8笔。撤单波次不变。

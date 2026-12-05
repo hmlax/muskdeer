@@ -106,6 +106,11 @@ func TestMakerSDKBatchGroupsDirectionsAndPreservesPriceOrder(t *testing.T) {
 	if len(seen) != 16 || runtime.quoteBudget.active != 0 {
 		t.Fatalf("identities=%d reserved=%d", len(seen), runtime.quoteBudget.active)
 	}
+	// QUOTE_SEND_STATS counts each call and one pool wait for the one wave.
+	place := runtime.sendStats.operations[quoteOperationPlace]
+	if place == nil || place.calls != 2 || place.orders != 16 || place.outcomes["ok"] != 2 || len(place.pool.values) != 1 {
+		t.Fatalf("send stats = %+v", place)
+	}
 }
 
 func TestMakerSDKBatchPartialFailureJoinsOtherDirectionWithoutRetry(t *testing.T) {

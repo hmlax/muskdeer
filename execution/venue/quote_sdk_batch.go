@@ -114,7 +114,8 @@ func (r *Runtime) dispatchQuoteBatch(ctx context.Context, cycle *quoteCycle, cli
 	}
 	markQuoteObservationDirty(ctx)
 	started := time.Now()
-	outcomes := client.SubmitQuoteBatch(ctx, requests)
+	observed, observation := gateway.WithWashObservation(ctx)
+	outcomes := client.SubmitQuoteBatch(observed, requests)
 	finished := time.Now()
 	for i, request := range requests {
 		outcome := gateway.QuoteOutcome{Err: errors.Join(domain.ErrOutcomeUnknown, ErrInvalidSubmit)}
@@ -129,5 +130,22 @@ func (r *Runtime) dispatchQuoteBatch(ctx context.Context, cycle *quoteCycle, cli
 		r.publishQuoteFlow(ctx, cycle, request, outcome.Result, started, finished, outcome.Err)
 		results[i] = outcome.Err
 	}
+	call, ok := observation.Load()
+	r.noteQuoteCall(quoteOperationPlace, len(requests), quoteBatchOutcome(results), call, ok)
 	return results
+}
+
+// quoteBatchOutcome names a whole call for QUOTE_SEND_STATS: any ambiguous
+// item makes it unknown, otherwise the first failure names it.
+func quoteBatchOutcome(results []error) error {
+	var first error
+	for _, err := range results {
+		if errors.Is(err, domain.ErrOutcomeUnknown) {
+			return err
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return first
 }

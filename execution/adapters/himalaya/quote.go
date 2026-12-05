@@ -60,7 +60,11 @@ func (c *Client) CancelQuote(ctx context.Context, request gateway.CancelRequest)
 	if err := op.Err(); err != nil {
 		return errors.Join(errSDKNotDispatched, err)
 	}
-	response, err := c.sdk.CancelOrder(op, input)
+	// The bounded call observation shared with WashTrade diagnostics; it does
+	// nothing unless the caller owns one and never changes the call.
+	observed, trace, call := beginWashObservation(op)
+	response, err := c.sdk.CancelOrder(observed, input)
+	finishWashObservation(observed, trace, call, err)
 	if err != nil {
 		return &outcomeFailure{cause: err}
 	}

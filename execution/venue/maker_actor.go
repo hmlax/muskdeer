@@ -123,6 +123,9 @@ func (r *Runtime) maintainMaker(ctx context.Context) error {
 			}
 		}
 		failed = err != nil
+		if err := r.reportQuoteSends(context.WithoutCancel(work), profile.Symbol); err != nil {
+			return err
+		}
 		return r.reportQuoteRefill(context.WithoutCancel(work), profile.Symbol)
 	})
 }

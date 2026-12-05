@@ -63,6 +63,9 @@ type Runtime struct {
 	// refillStats counts same-round refill outcomes for QUOTE_REFILL_STATS;
 	// only the direct maker's single round writer touches it.
 	refillStats *quoteRefillStats
+	// sendStats times direct maker cancels and batch placements for
+	// QUOTE_SEND_STATS; concurrent cancel owners share it under its lock.
+	sendStats quoteSendStats
 }
 
 // Dependencies are borrowed once; the worker owns only the adapter connection it dials.
@@ -617,7 +620,8 @@ func (r *Runtime) cancelOne(ctx context.Context, lease domain.LeaseToken, profil
 		}
 		defer release()
 		markQuoteObservationDirty(work)
-		err = client.CancelQuote(work, CancelRequest{
+		observed, observation := gateway.WithWashObservation(work)
+		err = client.CancelQuote(observed, CancelRequest{
 			Scope: Scope{
 				UserID: profile.UserId,
 				FundID: profile.FundId,
@@ -625,6 +629,8 @@ func (r *Runtime) cancelOne(ctx context.Context, lease domain.LeaseToken, profil
 			},
 			OrderID: id,
 		})
+		call, ok := observation.Load()
+		r.noteQuoteCall(quoteOperationCancel, 1, err, call, ok)
 		if !errors.Is(err, gateway.ErrNotDispatched) {
 			r.quoteCancellations.Store(order.OrderId, &quoteCancellationMark{observedAtMs: time.Now().UnixMilli()})
 		}

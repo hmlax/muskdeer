@@ -103,8 +103,16 @@ func (c *Client) SubmitQuoteBatch(ctx context.Context, requests []gateway.QuoteR
 	if err := op.Err(); err != nil {
 		return quoteBatchFailure(len(requests), errors.Join(errSDKNotDispatched, err))
 	}
-	trace := &sdkDispatchTrace{}
-	reply, err := c.sdk.BatchPlace(context.WithValue(op, sdkDispatchContextKey{}, trace), input)
+	// An observed call reuses the observation's dispatch trace, so the
+	// not-dispatched classification below is unchanged.
+	sent, observed, call := beginWashObservation(op)
+	trace := observed
+	if trace == nil {
+		trace = &sdkDispatchTrace{}
+		sent = context.WithValue(op, sdkDispatchContextKey{}, trace)
+	}
+	reply, err := c.sdk.BatchPlace(sent, input)
+	finishWashObservation(sent, observed, call, err)
 	if err != nil {
 		if trace.entered.Load() && !trace.body.Load() {
 			return quoteBatchFailure(len(requests), errors.Join(errSDKNotDispatched, err))

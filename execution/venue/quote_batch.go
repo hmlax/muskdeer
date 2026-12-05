@@ -196,6 +196,7 @@ func (r *Runtime) sendQuoteWave(ctx context.Context, cycle *quoteCycle, requests
 		var width int
 		var release func()
 		var err error
+		waiting := time.Now()
 		if batching {
 			work, width, release, err = r.reserveQuoteBatchWave(ctx, requests[cursor:], quoteOperationPlace, until)
 		} else {
@@ -204,6 +205,7 @@ func (r *Runtime) sendQuoteWave(ctx context.Context, cycle *quoteCycle, requests
 		if err != nil {
 			return err
 		}
+		r.noteQuotePoolWait(quoteOperationPlace, time.Since(waiting))
 		batch := requests[cursor:min(cursor+width, len(requests))]
 		// Instance stop is not serialized by the fund gate. Read the current
 		// configuration once, immediately before this wave's siblings start;

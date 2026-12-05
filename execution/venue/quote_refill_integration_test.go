@@ -117,6 +117,10 @@ func TestRetirementRecordsOnlyAcknowledgedCancellations(t *testing.T) {
 			if got := len(cycle.retired); acknowledged && got != 1 || !acknowledged && got != 0 {
 				t.Fatalf("retired %d orders, acknowledged=%v", got, acknowledged)
 			}
+			stats := runtime.sendStats.operations[quoteOperationCancel]
+			if want := map[bool]string{true: "ok", false: "error"}[acknowledged]; stats == nil || stats.calls != 1 || stats.outcomes[want] != 1 || len(stats.pool.values) != 1 {
+				t.Fatalf("cancel send stats = %+v", stats)
+			}
 		})
 	}
 }

@@ -74,10 +74,12 @@ func (r *Runtime) cancelOrders(ctx context.Context, lease domain.LeaseToken, pro
 // neither that worst-case floor nor the requirement for visible replacements.
 func (r *Runtime) cancelQuoteWave(ctx context.Context, lease domain.LeaseToken, profile *common.VenueProfilePolicy, orders []*common.VenueOrder, result *pb.QuoteResult) error {
 	for cursor := 0; cursor < len(orders); {
+		waiting := time.Now()
 		work, width, release, err := r.reserveQuoteWave(ctx, min(maximumQuoteWave, len(orders)-cursor), quoteOperationCancel, time.Time{})
 		if err != nil {
 			return err
 		}
+		r.noteQuotePoolWait(quoteOperationCancel, time.Since(waiting))
 		batch := orders[cursor:min(cursor+width, len(orders))]
 		failures := make([]error, len(batch))
 		var group sync.WaitGroup

@@ -8,6 +8,7 @@ import (
 
 // WashCallObservation contains bounded diagnostic values, never an SDK error
 // message, request body, token or receipt payload. It cannot authorize a call.
+// Direct maker cancels and batch placements use the same observation.
 type WashCallObservation struct {
 	StartedAt             time.Time
 	CompletedAt           time.Time
