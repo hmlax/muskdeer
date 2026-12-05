@@ -69,6 +69,100 @@ func main() {
 }
 ```
 
+## Same-direction batch orders
+
+`BatchPlace` / `BatchPlaceWith` send **one RPC** with 1–64 orders sharing
+`user_id`, `fund_id`, `symbol`, `side`, `reduce_only`, leverage/margin rate,
+position type and optional position ID. Each order supplies its own price,
+quantity, kind, time in force, `client_id` and optional `request_id`.
+
+Only `ORDER_KIND_LIMIT` and `ORDER_KIND_POST_ONLY` are accepted. PostOnly is a
+maker-only limit order. A market or unknown kind anywhere rejects the entire
+batch with InvalidArgument before any order is submitted. The SDK checks this
+before sending an RPC; the server independently enforces the same restriction.
+
+Zoe deployment `batch-place-limit-20261205` supports the leverage-based batch API.
+Leave `margin_rate` and every order `request_id` unset on that deployment; it
+returns Unimplemented for either option before submitting any item. Its
+`client_id` is correlation-only, and `QueryOrderOutcome` is not deployed there.
+After an uncertain transport outcome, reconcile the original client IDs with
+`GetFundSnapshotForFund` and order history before taking any action; do not
+blindly replay a batch. Durable replay described below requires a deployment
+with the receipt/recovery feature enabled.
+
+```go
+reply, err := client.BatchPlaceWith(ctx, orderclient.BatchPlaceInput{
+    UserID:       1001,
+    FundID:       9001,
+    Symbol:       "BTCUSDT",
+    Side:         pb.Side_SIDE_BUY,
+    Leverage:     10,
+    PositionType: pb.PositionType_POSITION_TYPE_ISOLATED,
+    Orders: []orderclient.BatchPlaceOrderInput{
+        {
+            OrderKind: pb.OrderKind_ORDER_KIND_POST_ONLY,
+            Price:     "95000.00",
+            Quantity:  "0.001",
+            ClientID:  "quote-123-level-1",
+        },
+        {
+            OrderKind: pb.OrderKind_ORDER_KIND_POST_ONLY,
+            Price:     "94999.00",
+            Quantity:  "0.002",
+            ClientID:  "quote-123-level-2",
+        },
+    },
+})
+if err != nil {
+    return err // the RPC failed; admitted items may still finish
+}
+for _, item := range reply.Results {
+    if failure := item.GetError(); failure != nil {
+        log.Printf("item=%d client=%s grpc=%d business=%d message=%s",
+            item.Index, item.ClientId, failure.GrpcCode, failure.ErrorCode, failure.Message)
+        continue
+    }
+    order := item.GetResponse()
+    log.Printf("item=%d order=%d status=%s", item.Index, order.OrderId, order.Status)
+}
+```
+
+The additive RPC is `/orderservice.Order/BatchPlace`; upgrade the server before
+using the new SDK method. Old servers return Unimplemented, with no fallback to
+multiple Place calls. The generated request is also exposed as `BatchPlaceRequest`.
+
+- `fund_id=0` selects the user's default fund. Ownership and structural validation
+  happen before the first order; invalid batch size, side, margin settings,
+  malformed identities or duplicate nonempty request IDs reject the whole RPC.
+- `reduce_only=false` uses the existing OpenPosition rules, including hedge modes
+  and the existing netting behavior in one-way mode. `reduce_only=true` requires
+  the common `position_id`, closes only in the selected side, and uses the position's
+  actual leverage/margin settings. Quantities cannot reuse funds or pending-close size
+  already reserved by preceding orders.
+- Items execute **sequentially in input order** under one bounded financial owner.
+  Each index has one typed response or error; price, quantity, risk and matching
+  failures do not roll back earlier orders and do not prevent later valid orders.
+  A response retains the existing PlaceOrderResponse semantics, including a possible
+  `REJECTED` status. A nil RPC error therefore does not mean every item was accepted.
+- `client_id` remains correlation-only; repeating it creates independent orders.
+  On deployments with receipt/recovery support, optional `request_id` uses the
+  existing durable idempotency path, requires durable storage, and must be unique
+  among nonempty keys in one batch. Keep every original
+  request ID stable and replay through **BatchPlace**, not Place/OpenPosition: the
+  batch operation has a distinct fingerprint. Do not generate new IDs on retries.
+- The admitted owner survives caller cancellation, including not-yet-started items.
+  On deployments with receipt/recovery support, after a transport timeout or
+  ambiguous item error, use `QueryOrderOutcome` with the original fund/symbol/request
+  identity before deciding on a retry. RPC errors
+  and per-item errors are separate. Buffered gRPC replay is disabled for this call.
+
+This first version reduces RPC and executor-admission overhead. It retains each
+order's existing persistence and matching steps; it does **not** combine the batch
+into one WAL commit or promise a particular latency improvement. `BatchPlace` API
+request metrics count batches, while `himalaya_orders_submitted_total` counts orders.
+Amounts and prices remain exact decimal strings. `MaxBatchPlaceOrders` exposes the
+64-order limit; the server is authoritative and never silently truncates a batch.
+
 ## Live fund snapshot
 
 Use `GetFundSnapshotForFund(ctx, userID, fundID)` to replace separate

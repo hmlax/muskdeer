@@ -1,5 +1,12 @@
 # 当前进度
 
+## 2026-12-05 做市批量下单 SDK 适配：源码验证
+
+- 用户要求Himalaya做市铺单改用批量下单。核对本机SDK和上游已部署合同：单批1–64笔同用户/资金/品种/方向，共享杠杆及CROSS开仓设置，逐笔index/client_id及response/error；Zoe当前不支持margin_rate和request_id，故不携带这些选项，client_id仅关联而非幂等键。批量不会合并WAL提交，取消后已接纳owner仍可能继续剩余项，因此整批RPC失败不回退Place、不重发。
+- 原样同步本机Himalaya SDK公开源码/测试及生成物26文件，摘要`f71d232420d0`，来源c40aa721ebf6加未提交批量等改动；初次复制误带本机编译缓存，已在提交前清理并按源码文件集重建校验，没有修改SDK实现或校验绕过。
+- 新增gateway.QuoteBatchClient与逐笔QuoteOutcome；himalaya适配只发一次BatchPlace，LIMIT/GTC、十进制数值、原client ID/公共杠杆及CROSS保持。本地混合scope/方向/杠杆、重复身份、非法输入及已取消context在派发前拒绝。按index+外层/内层clientID核对回执：已确认其他项可保留，缺项/重复/错身份/不明结果只标未知，明确REJECTED独立拒绝；任意逐项错误保守保持UNKNOWN，不从一般gRPC错误码推断未产生效果。
+- 先写未实现的失败回归，再实现；新批量测试、全部himalaya适配器及SDK原有测试race通过，lint零新增。覆盖部分成功、乱序/缺项/重复/错身份、明确拒绝、deadline/unavailable/unimplemented只发一次且不回退、预发送拒绝。原56份未提交文件逐字节保持。本步尚未接入铺单调度或部署，不将适配器通过当作真实运行验收。
+
 ## 2026-12-04 撤出交叉单后同轮补单：源码验证
 
 - execution/venue新增refillAfterRetirement：撤单回执确认的自有单曾阻挡缺失目标且源价未移动时，同轮在去掉已撤订单的视图上再执行一次补单；cancelQuoteRetirements只记录回执成功的撤单批次。

@@ -31,6 +31,11 @@ type (
 	PlaceRequest         = pb.PlaceRequest
 	ClosePositionRequest = pb.ClosePositionRequest
 	PlaceOrderResponse   = pb.PlaceOrderResponse
+	BatchPlaceRequest    = pb.BatchPlaceRequest
+	BatchPlaceOrder      = pb.BatchPlaceOrder
+	BatchPlaceResponse   = pb.BatchPlaceResponse
+	BatchPlaceResult     = pb.BatchPlaceResult
+	BatchPlaceError      = pb.BatchPlaceError
 	CancelOrderRequest   = pb.CancelOrderRequest
 	CancelOrderResponse  = pb.CancelOrderResponse
 	GetAccountResponse   = pb.GetAccountResponse
@@ -212,6 +217,24 @@ func (c *Client) Place(ctx context.Context, req *pb.PlaceRequest) (*pb.PlaceOrde
 
 func (c *Client) PlaceWith(ctx context.Context, in PlaceInput) (*pb.PlaceOrderResponse, error) {
 	return c.Place(ctx, in.Proto())
+}
+
+// BatchPlace submits 1..64 same-scope orders in one RPC. Item failures remain in
+// the ordered response; a nil RPC error does not mean every order was accepted.
+// The SDK does not split or replay an admitted batch. After an uncertain result,
+// query each original identity before retrying with its original request ID.
+func (c *Client) BatchPlace(ctx context.Context, req *pb.BatchPlaceRequest) (*pb.BatchPlaceResponse, error) {
+	if err := validateBatchOrderKinds(req); err != nil {
+		return nil, err
+	}
+	return call(c, ctx, func(ctx context.Context) (*pb.BatchPlaceResponse, error) {
+		return c.api.BatchPlace(ctx, req, grpc.MaxRetryRPCBufferSize(0))
+	})
+}
+
+// BatchPlaceWith builds a typed same-direction batch and calls BatchPlace once.
+func (c *Client) BatchPlaceWith(ctx context.Context, in BatchPlaceInput) (*pb.BatchPlaceResponse, error) {
+	return c.BatchPlace(ctx, in.Proto())
 }
 
 func (c *Client) ClosePosition(ctx context.Context, req *pb.ClosePositionRequest) (*pb.PlaceOrderResponse, error) {

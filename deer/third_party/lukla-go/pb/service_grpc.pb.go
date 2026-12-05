@@ -38,6 +38,7 @@ const (
 	Order_ListDeals_FullMethodName                    = "/orderservice.Order/ListDeals"
 	Order_OpenPosition_FullMethodName                 = "/orderservice.Order/OpenPosition"
 	Order_Place_FullMethodName                        = "/orderservice.Order/Place"
+	Order_BatchPlace_FullMethodName                   = "/orderservice.Order/BatchPlace"
 	Order_PlaceStream_FullMethodName                  = "/orderservice.Order/PlaceStream"
 	Order_ClosePosition_FullMethodName                = "/orderservice.Order/ClosePosition"
 	Order_OpenPositionStream_FullMethodName           = "/orderservice.Order/OpenPositionStream"
@@ -81,6 +82,10 @@ type OrderClient interface {
 	OpenPosition(ctx context.Context, in *OpenPositionRequest, opts ...grpc.CallOption) (*PlaceOrderResponse, error)
 	// / Unified place: `side` buy/sell + optional `reduce_only` (no separate open/close).
 	Place(ctx context.Context, in *PlaceRequest, opts ...grpc.CallOption) (*PlaceOrderResponse, error)
+	// Same-scope, same-direction batch with ordered per-item Place results.
+	// A transport failure may leave any admitted item pending: query its original
+	// request_id/client_id before retrying. The admitted owner survives cancellation.
+	BatchPlace(ctx context.Context, in *BatchPlaceRequest, opts ...grpc.CallOption) (*BatchPlaceResponse, error)
 	PlaceStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[PlaceRequest, PlaceOrderResponse], error)
 	ClosePosition(ctx context.Context, in *ClosePositionRequest, opts ...grpc.CallOption) (*PlaceOrderResponse, error)
 	OpenPositionStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[OpenPositionRequest, PlaceOrderResponse], error)
@@ -319,6 +324,16 @@ func (c *orderClient) Place(ctx context.Context, in *PlaceRequest, opts ...grpc.
 	return out, nil
 }
 
+func (c *orderClient) BatchPlace(ctx context.Context, in *BatchPlaceRequest, opts ...grpc.CallOption) (*BatchPlaceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BatchPlaceResponse)
+	err := c.cc.Invoke(ctx, Order_BatchPlace_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *orderClient) PlaceStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[PlaceRequest, PlaceOrderResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &Order_ServiceDesc.Streams[3], Order_PlaceStream_FullMethodName, cOpts...)
@@ -498,6 +513,10 @@ type OrderServer interface {
 	OpenPosition(context.Context, *OpenPositionRequest) (*PlaceOrderResponse, error)
 	// / Unified place: `side` buy/sell + optional `reduce_only` (no separate open/close).
 	Place(context.Context, *PlaceRequest) (*PlaceOrderResponse, error)
+	// Same-scope, same-direction batch with ordered per-item Place results.
+	// A transport failure may leave any admitted item pending: query its original
+	// request_id/client_id before retrying. The admitted owner survives cancellation.
+	BatchPlace(context.Context, *BatchPlaceRequest) (*BatchPlaceResponse, error)
 	PlaceStream(grpc.BidiStreamingServer[PlaceRequest, PlaceOrderResponse]) error
 	ClosePosition(context.Context, *ClosePositionRequest) (*PlaceOrderResponse, error)
 	OpenPositionStream(grpc.BidiStreamingServer[OpenPositionRequest, PlaceOrderResponse]) error
@@ -586,6 +605,9 @@ func (UnimplementedOrderServer) OpenPosition(context.Context, *OpenPositionReque
 }
 func (UnimplementedOrderServer) Place(context.Context, *PlaceRequest) (*PlaceOrderResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Place not implemented")
+}
+func (UnimplementedOrderServer) BatchPlace(context.Context, *BatchPlaceRequest) (*BatchPlaceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BatchPlace not implemented")
 }
 func (UnimplementedOrderServer) PlaceStream(grpc.BidiStreamingServer[PlaceRequest, PlaceOrderResponse]) error {
 	return status.Error(codes.Unimplemented, "method PlaceStream not implemented")
@@ -974,6 +996,24 @@ func _Order_Place_Handler(srv interface{}, ctx context.Context, dec func(interfa
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Order_BatchPlace_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BatchPlaceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OrderServer).BatchPlace(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Order_BatchPlace_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OrderServer).BatchPlace(ctx, req.(*BatchPlaceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Order_PlaceStream_Handler(srv interface{}, stream grpc.ServerStream) error {
 	return srv.(OrderServer).PlaceStream(&grpc.GenericServerStream[PlaceRequest, PlaceOrderResponse]{ServerStream: stream})
 }
@@ -1205,6 +1245,10 @@ var Order_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Place",
 			Handler:    _Order_Place_Handler,
+		},
+		{
+			MethodName: "BatchPlace",
+			Handler:    _Order_BatchPlace_Handler,
 		},
 		{
 			MethodName: "ClosePosition",

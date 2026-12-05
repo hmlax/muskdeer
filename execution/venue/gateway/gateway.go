@@ -20,6 +20,7 @@ const (
 	messageInvalidSubmit    = "venue gateway submission is invalid"
 	messageInvalidSnapshot  = "venue gateway query returned an invalid account scope"
 	messageNotDispatched    = "venue gateway callback rejected before dispatch"
+	messageQuoteRejected    = "venue quote explicitly rejected"
 )
 
 // ErrInvalidConfig, ErrInvalidSubmit, ErrInvalidSnapshot and ErrNotDispatched
@@ -30,6 +31,7 @@ var (
 	ErrInvalidSnapshot    = errors.New(messageInvalidSnapshot)
 	ErrNotDispatched      = errors.New(messageNotDispatched)
 	ErrBelowMarketMinimum = domain.ErrBelowMarketMinimum
+	ErrQuoteRejected      = errors.New(messageQuoteRejected)
 )
 
 // Config is immutable connection setup supplied by the execution lifecycle.
@@ -61,6 +63,18 @@ type QuoteRequest struct {
 type QuoteClient interface {
 	SubmitQuote(context.Context, QuoteRequest) (*SubmitResult, error)
 	CancelQuote(context.Context, CancelRequest) error
+}
+
+// QuoteOutcome belongs to one original request, including partial batch errors.
+type QuoteOutcome struct {
+	Result *SubmitResult
+	Err    error
+}
+
+// QuoteBatchClient submits one same-scope, same-direction batch exactly once.
+// Outcomes retain input order. A transport failure never authorizes a replay.
+type QuoteBatchClient interface {
+	SubmitQuoteBatch(context.Context, []QuoteRequest) []QuoteOutcome
 }
 
 // WashClient publishes one development market-data event without persistence.

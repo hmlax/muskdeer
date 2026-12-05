@@ -300,7 +300,7 @@ const file_service_proto_rawDesc = "" +
 	"\x17GetFundSnapshotResponse\x12:\n" +
 	"\aaccount\x18\x01 \x01(\v2 .orderservice.GetAccountResponseR\aaccount\x12.\n" +
 	"\x06orders\x18\x02 \x03(\v2\x16.orderservice.OrderRowR\x06orders\x127\n" +
-	"\tpositions\x18\x03 \x03(\v2\x19.orderservice.PositionRowR\tpositions2\xcb\x16\n" +
+	"\tpositions\x18\x03 \x03(\v2\x19.orderservice.PositionRowR\tpositions2\x9c\x17\n" +
 	"\x05Order\x12=\n" +
 	"\x04Ping\x12\x19.orderservice.PingRequest\x1a\x1a.orderservice.PingResponse\x12G\n" +
 	"\n" +
@@ -326,6 +326,8 @@ const file_service_proto_rawDesc = "" +
 	"\tListDeals\x12\x1e.orderservice.ListDealsRequest\x1a\x1f.orderservice.ListDealsResponse\x12S\n" +
 	"\fOpenPosition\x12!.orderservice.OpenPositionRequest\x1a .orderservice.PlaceOrderResponse\x12E\n" +
 	"\x05Place\x12\x1a.orderservice.PlaceRequest\x1a .orderservice.PlaceOrderResponse\x12O\n" +
+	"\n" +
+	"BatchPlace\x12\x1f.orderservice.BatchPlaceRequest\x1a .orderservice.BatchPlaceResponse\x12O\n" +
 	"\vPlaceStream\x12\x1a.orderservice.PlaceRequest\x1a .orderservice.PlaceOrderResponse(\x010\x01\x12U\n" +
 	"\rClosePosition\x12\".orderservice.ClosePositionRequest\x1a .orderservice.PlaceOrderResponse\x12]\n" +
 	"\x12OpenPositionStream\x12!.orderservice.OpenPositionRequest\x1a .orderservice.PlaceOrderResponse(\x010\x01\x12_\n" +
@@ -375,34 +377,36 @@ var file_service_proto_goTypes = []any{
 	(*ListDealsRequest)(nil),                     // 18: orderservice.ListDealsRequest
 	(*OpenPositionRequest)(nil),                  // 19: orderservice.OpenPositionRequest
 	(*PlaceRequest)(nil),                         // 20: orderservice.PlaceRequest
-	(*ClosePositionRequest)(nil),                 // 21: orderservice.ClosePositionRequest
-	(*CancelOrderRequest)(nil),                   // 22: orderservice.CancelOrderRequest
-	(*GetMarketRequest)(nil),                     // 23: market_rpc.GetMarketRequest
-	(*ListMarketsRequest)(nil),                   // 24: market_rpc.ListMarketsRequest
-	(*LoadMarketFromConfigRequest)(nil),          // 25: market_rpc.LoadMarketFromConfigRequest
-	(*AppendMarginRequest)(nil),                  // 26: orderservice.AppendMarginRequest
-	(*ReleaseMarginRequest)(nil),                 // 27: orderservice.ReleaseMarginRequest
-	(*AdjustLeverageRequest)(nil),                // 28: orderservice.AdjustLeverageRequest
-	(*PingResponse)(nil),                         // 29: orderservice.PingResponse
-	(*SetPositionModeResponse)(nil),              // 30: orderservice.SetPositionModeResponse
-	(*Empty)(nil),                                // 31: orderservice.Empty
-	(*TransferOutResponse)(nil),                  // 32: orderservice.TransferOutResponse
-	(*ListPositionsResponse)(nil),                // 33: orderservice.ListPositionsResponse
-	(*ListBillsResponse)(nil),                    // 34: orderservice.ListBillsResponse
-	(*ListOrdersResponse)(nil),                   // 35: orderservice.ListOrdersResponse
-	(*QueryOrderOutcomeResponse)(nil),            // 36: orderservice.QueryOrderOutcomeResponse
-	(*TradingSnapshotResponse)(nil),              // 37: orderservice.TradingSnapshotResponse
-	(*PublishConditionNotificationResponse)(nil), // 38: orderservice.PublishConditionNotificationResponse
-	(*ListConditionNotificationsResponse)(nil),   // 39: orderservice.ListConditionNotificationsResponse
-	(*ListDealsResponse)(nil),                    // 40: orderservice.ListDealsResponse
-	(*PlaceOrderResponse)(nil),                   // 41: orderservice.PlaceOrderResponse
-	(*CancelOrderResponse)(nil),                  // 42: orderservice.CancelOrderResponse
-	(*GetMarketResponse)(nil),                    // 43: market_rpc.GetMarketResponse
-	(*ListMarketsResponse)(nil),                  // 44: market_rpc.ListMarketsResponse
-	(*LoadMarketFromConfigResponse)(nil),         // 45: market_rpc.LoadMarketFromConfigResponse
-	(*AppendMarginResponse)(nil),                 // 46: orderservice.AppendMarginResponse
-	(*ReleaseMarginResponse)(nil),                // 47: orderservice.ReleaseMarginResponse
-	(*AdjustLeverageResponse)(nil),               // 48: orderservice.AdjustLeverageResponse
+	(*BatchPlaceRequest)(nil),                    // 21: orderservice.BatchPlaceRequest
+	(*ClosePositionRequest)(nil),                 // 22: orderservice.ClosePositionRequest
+	(*CancelOrderRequest)(nil),                   // 23: orderservice.CancelOrderRequest
+	(*GetMarketRequest)(nil),                     // 24: market_rpc.GetMarketRequest
+	(*ListMarketsRequest)(nil),                   // 25: market_rpc.ListMarketsRequest
+	(*LoadMarketFromConfigRequest)(nil),          // 26: market_rpc.LoadMarketFromConfigRequest
+	(*AppendMarginRequest)(nil),                  // 27: orderservice.AppendMarginRequest
+	(*ReleaseMarginRequest)(nil),                 // 28: orderservice.ReleaseMarginRequest
+	(*AdjustLeverageRequest)(nil),                // 29: orderservice.AdjustLeverageRequest
+	(*PingResponse)(nil),                         // 30: orderservice.PingResponse
+	(*SetPositionModeResponse)(nil),              // 31: orderservice.SetPositionModeResponse
+	(*Empty)(nil),                                // 32: orderservice.Empty
+	(*TransferOutResponse)(nil),                  // 33: orderservice.TransferOutResponse
+	(*ListPositionsResponse)(nil),                // 34: orderservice.ListPositionsResponse
+	(*ListBillsResponse)(nil),                    // 35: orderservice.ListBillsResponse
+	(*ListOrdersResponse)(nil),                   // 36: orderservice.ListOrdersResponse
+	(*QueryOrderOutcomeResponse)(nil),            // 37: orderservice.QueryOrderOutcomeResponse
+	(*TradingSnapshotResponse)(nil),              // 38: orderservice.TradingSnapshotResponse
+	(*PublishConditionNotificationResponse)(nil), // 39: orderservice.PublishConditionNotificationResponse
+	(*ListConditionNotificationsResponse)(nil),   // 40: orderservice.ListConditionNotificationsResponse
+	(*ListDealsResponse)(nil),                    // 41: orderservice.ListDealsResponse
+	(*PlaceOrderResponse)(nil),                   // 42: orderservice.PlaceOrderResponse
+	(*BatchPlaceResponse)(nil),                   // 43: orderservice.BatchPlaceResponse
+	(*CancelOrderResponse)(nil),                  // 44: orderservice.CancelOrderResponse
+	(*GetMarketResponse)(nil),                    // 45: market_rpc.GetMarketResponse
+	(*ListMarketsResponse)(nil),                  // 46: market_rpc.ListMarketsResponse
+	(*LoadMarketFromConfigResponse)(nil),         // 47: market_rpc.LoadMarketFromConfigResponse
+	(*AppendMarginResponse)(nil),                 // 48: orderservice.AppendMarginResponse
+	(*ReleaseMarginResponse)(nil),                // 49: orderservice.ReleaseMarginResponse
+	(*AdjustLeverageResponse)(nil),               // 50: orderservice.AdjustLeverageResponse
 }
 var file_service_proto_depIdxs = []int32{
 	4,  // 0: orderservice.GetFundSnapshotResponse.account:type_name -> orderservice.GetAccountResponse
@@ -428,54 +432,56 @@ var file_service_proto_depIdxs = []int32{
 	18, // 20: orderservice.Order.ListDeals:input_type -> orderservice.ListDealsRequest
 	19, // 21: orderservice.Order.OpenPosition:input_type -> orderservice.OpenPositionRequest
 	20, // 22: orderservice.Order.Place:input_type -> orderservice.PlaceRequest
-	20, // 23: orderservice.Order.PlaceStream:input_type -> orderservice.PlaceRequest
-	21, // 24: orderservice.Order.ClosePosition:input_type -> orderservice.ClosePositionRequest
-	19, // 25: orderservice.Order.OpenPositionStream:input_type -> orderservice.OpenPositionRequest
-	21, // 26: orderservice.Order.ClosePositionStream:input_type -> orderservice.ClosePositionRequest
-	22, // 27: orderservice.Order.CancelOrder:input_type -> orderservice.CancelOrderRequest
-	22, // 28: orderservice.Order.CancelOrderStream:input_type -> orderservice.CancelOrderRequest
-	0,  // 29: orderservice.Order.WashTrade:input_type -> orderservice.WashTradeRequest
-	23, // 30: orderservice.Order.GetMarket:input_type -> market_rpc.GetMarketRequest
-	24, // 31: orderservice.Order.ListMarkets:input_type -> market_rpc.ListMarketsRequest
-	25, // 32: orderservice.Order.LoadMarketFromConfig:input_type -> market_rpc.LoadMarketFromConfigRequest
-	26, // 33: orderservice.Order.AppendMargin:input_type -> orderservice.AppendMarginRequest
-	27, // 34: orderservice.Order.ReleaseMargin:input_type -> orderservice.ReleaseMarginRequest
-	28, // 35: orderservice.Order.AdjustLeverage:input_type -> orderservice.AdjustLeverageRequest
-	29, // 36: orderservice.Order.Ping:output_type -> orderservice.PingResponse
-	29, // 37: orderservice.Order.PingStream:output_type -> orderservice.PingResponse
-	4,  // 38: orderservice.Order.GetAccount:output_type -> orderservice.GetAccountResponse
-	3,  // 39: orderservice.Order.GetFundSnapshot:output_type -> orderservice.GetFundSnapshotResponse
-	30, // 40: orderservice.Order.SetPositionMode:output_type -> orderservice.SetPositionModeResponse
-	31, // 41: orderservice.Order.Deposit:output_type -> orderservice.Empty
-	31, // 42: orderservice.Order.TransferIn:output_type -> orderservice.Empty
-	32, // 43: orderservice.Order.TransferOut:output_type -> orderservice.TransferOutResponse
-	31, // 44: orderservice.Order.TransferInStream:output_type -> orderservice.Empty
-	32, // 45: orderservice.Order.TransferOutStream:output_type -> orderservice.TransferOutResponse
-	33, // 46: orderservice.Order.ListPositions:output_type -> orderservice.ListPositionsResponse
-	34, // 47: orderservice.Order.ListBills:output_type -> orderservice.ListBillsResponse
-	35, // 48: orderservice.Order.ListOrders:output_type -> orderservice.ListOrdersResponse
-	36, // 49: orderservice.Order.QueryOrderOutcome:output_type -> orderservice.QueryOrderOutcomeResponse
-	37, // 50: orderservice.Order.GetTradingSnapshot:output_type -> orderservice.TradingSnapshotResponse
-	38, // 51: orderservice.Order.PublishConditionNotification:output_type -> orderservice.PublishConditionNotificationResponse
-	39, // 52: orderservice.Order.ListConditionNotifications:output_type -> orderservice.ListConditionNotificationsResponse
-	40, // 53: orderservice.Order.ListDeals:output_type -> orderservice.ListDealsResponse
-	41, // 54: orderservice.Order.OpenPosition:output_type -> orderservice.PlaceOrderResponse
-	41, // 55: orderservice.Order.Place:output_type -> orderservice.PlaceOrderResponse
-	41, // 56: orderservice.Order.PlaceStream:output_type -> orderservice.PlaceOrderResponse
-	41, // 57: orderservice.Order.ClosePosition:output_type -> orderservice.PlaceOrderResponse
-	41, // 58: orderservice.Order.OpenPositionStream:output_type -> orderservice.PlaceOrderResponse
-	41, // 59: orderservice.Order.ClosePositionStream:output_type -> orderservice.PlaceOrderResponse
-	42, // 60: orderservice.Order.CancelOrder:output_type -> orderservice.CancelOrderResponse
-	42, // 61: orderservice.Order.CancelOrderStream:output_type -> orderservice.CancelOrderResponse
-	1,  // 62: orderservice.Order.WashTrade:output_type -> orderservice.WashTradeResponse
-	43, // 63: orderservice.Order.GetMarket:output_type -> market_rpc.GetMarketResponse
-	44, // 64: orderservice.Order.ListMarkets:output_type -> market_rpc.ListMarketsResponse
-	45, // 65: orderservice.Order.LoadMarketFromConfig:output_type -> market_rpc.LoadMarketFromConfigResponse
-	46, // 66: orderservice.Order.AppendMargin:output_type -> orderservice.AppendMarginResponse
-	47, // 67: orderservice.Order.ReleaseMargin:output_type -> orderservice.ReleaseMarginResponse
-	48, // 68: orderservice.Order.AdjustLeverage:output_type -> orderservice.AdjustLeverageResponse
-	36, // [36:69] is the sub-list for method output_type
-	3,  // [3:36] is the sub-list for method input_type
+	21, // 23: orderservice.Order.BatchPlace:input_type -> orderservice.BatchPlaceRequest
+	20, // 24: orderservice.Order.PlaceStream:input_type -> orderservice.PlaceRequest
+	22, // 25: orderservice.Order.ClosePosition:input_type -> orderservice.ClosePositionRequest
+	19, // 26: orderservice.Order.OpenPositionStream:input_type -> orderservice.OpenPositionRequest
+	22, // 27: orderservice.Order.ClosePositionStream:input_type -> orderservice.ClosePositionRequest
+	23, // 28: orderservice.Order.CancelOrder:input_type -> orderservice.CancelOrderRequest
+	23, // 29: orderservice.Order.CancelOrderStream:input_type -> orderservice.CancelOrderRequest
+	0,  // 30: orderservice.Order.WashTrade:input_type -> orderservice.WashTradeRequest
+	24, // 31: orderservice.Order.GetMarket:input_type -> market_rpc.GetMarketRequest
+	25, // 32: orderservice.Order.ListMarkets:input_type -> market_rpc.ListMarketsRequest
+	26, // 33: orderservice.Order.LoadMarketFromConfig:input_type -> market_rpc.LoadMarketFromConfigRequest
+	27, // 34: orderservice.Order.AppendMargin:input_type -> orderservice.AppendMarginRequest
+	28, // 35: orderservice.Order.ReleaseMargin:input_type -> orderservice.ReleaseMarginRequest
+	29, // 36: orderservice.Order.AdjustLeverage:input_type -> orderservice.AdjustLeverageRequest
+	30, // 37: orderservice.Order.Ping:output_type -> orderservice.PingResponse
+	30, // 38: orderservice.Order.PingStream:output_type -> orderservice.PingResponse
+	4,  // 39: orderservice.Order.GetAccount:output_type -> orderservice.GetAccountResponse
+	3,  // 40: orderservice.Order.GetFundSnapshot:output_type -> orderservice.GetFundSnapshotResponse
+	31, // 41: orderservice.Order.SetPositionMode:output_type -> orderservice.SetPositionModeResponse
+	32, // 42: orderservice.Order.Deposit:output_type -> orderservice.Empty
+	32, // 43: orderservice.Order.TransferIn:output_type -> orderservice.Empty
+	33, // 44: orderservice.Order.TransferOut:output_type -> orderservice.TransferOutResponse
+	32, // 45: orderservice.Order.TransferInStream:output_type -> orderservice.Empty
+	33, // 46: orderservice.Order.TransferOutStream:output_type -> orderservice.TransferOutResponse
+	34, // 47: orderservice.Order.ListPositions:output_type -> orderservice.ListPositionsResponse
+	35, // 48: orderservice.Order.ListBills:output_type -> orderservice.ListBillsResponse
+	36, // 49: orderservice.Order.ListOrders:output_type -> orderservice.ListOrdersResponse
+	37, // 50: orderservice.Order.QueryOrderOutcome:output_type -> orderservice.QueryOrderOutcomeResponse
+	38, // 51: orderservice.Order.GetTradingSnapshot:output_type -> orderservice.TradingSnapshotResponse
+	39, // 52: orderservice.Order.PublishConditionNotification:output_type -> orderservice.PublishConditionNotificationResponse
+	40, // 53: orderservice.Order.ListConditionNotifications:output_type -> orderservice.ListConditionNotificationsResponse
+	41, // 54: orderservice.Order.ListDeals:output_type -> orderservice.ListDealsResponse
+	42, // 55: orderservice.Order.OpenPosition:output_type -> orderservice.PlaceOrderResponse
+	42, // 56: orderservice.Order.Place:output_type -> orderservice.PlaceOrderResponse
+	43, // 57: orderservice.Order.BatchPlace:output_type -> orderservice.BatchPlaceResponse
+	42, // 58: orderservice.Order.PlaceStream:output_type -> orderservice.PlaceOrderResponse
+	42, // 59: orderservice.Order.ClosePosition:output_type -> orderservice.PlaceOrderResponse
+	42, // 60: orderservice.Order.OpenPositionStream:output_type -> orderservice.PlaceOrderResponse
+	42, // 61: orderservice.Order.ClosePositionStream:output_type -> orderservice.PlaceOrderResponse
+	44, // 62: orderservice.Order.CancelOrder:output_type -> orderservice.CancelOrderResponse
+	44, // 63: orderservice.Order.CancelOrderStream:output_type -> orderservice.CancelOrderResponse
+	1,  // 64: orderservice.Order.WashTrade:output_type -> orderservice.WashTradeResponse
+	45, // 65: orderservice.Order.GetMarket:output_type -> market_rpc.GetMarketResponse
+	46, // 66: orderservice.Order.ListMarkets:output_type -> market_rpc.ListMarketsResponse
+	47, // 67: orderservice.Order.LoadMarketFromConfig:output_type -> market_rpc.LoadMarketFromConfigResponse
+	48, // 68: orderservice.Order.AppendMargin:output_type -> orderservice.AppendMarginResponse
+	49, // 69: orderservice.Order.ReleaseMargin:output_type -> orderservice.ReleaseMarginResponse
+	50, // 70: orderservice.Order.AdjustLeverage:output_type -> orderservice.AdjustLeverageResponse
+	37, // [37:71] is the sub-list for method output_type
+	3,  // [3:37] is the sub-list for method input_type
 	3,  // [3:3] is the sub-list for extension type_name
 	3,  // [3:3] is the sub-list for extension extendee
 	0,  // [0:3] is the sub-list for field type_name
