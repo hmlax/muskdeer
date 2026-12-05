@@ -22,7 +22,7 @@ const endpoint = "wss://fstream.binance.com/public/ws/"
 // Binance sends control pings every three minutes, independently of trades.
 const sourceReadWindow = 4 * time.Minute
 
-// Feed owns a single bounded TLS session; its worker owns retry and authority.
+// Feed owns independent depth transports; its coordinator owns publication.
 type Feed struct {
 	symbol            string
 	url               string

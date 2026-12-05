@@ -1,5 +1,10 @@
 # 当前进度
 
+## 2026-12-05 WS 消息时间拒绝诊断：源码验证
+
+- 首轮 dw 五分钟现场在同一时段出现100次 ws_decode/INVALID_SOURCE，但旧日志无法判断是过期、未来时间还是结构/身份错误。本步仅细分原时间校验的失败类别 STALE_EVENT/FUTURE_EVENT，并记录接收时间减事件时间 event_age_ms；原1.5秒有效期、500ms未来偏移、ErrInvalid 原因链与拒绝行为保持。
+- 过期/未来帧的日志回归先失败再通过；market/usdm 全量 -race/goleak、fmt、lint（0 新增）通过。不把尚无细分日志的旧故障归因为网络限流或时钟问题。
+
 ## 2026-12-05 非 ASCII 行情品种 REST 查询编码：源码验证
 
 - dw 新诊断将 REST HTTP 400 定位到币安人生USDT：请求直接拼入未转义的 UTF-8 symbol。仅用 QueryEscape 编码查询值，服务端解码后的品种绑定、20 档、账户停用和策略开关保持；BTC/ETH 等 ASCII 请求不变。

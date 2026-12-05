@@ -21,14 +21,26 @@ type depthFrame struct {
 	Asks     [][]string `json:"a"`
 }
 
+type depthFrameTimeFailure struct {
+	age int64
+}
+
+func (e *depthFrameTimeFailure) Error() string { return native.MessageInvalid }
+func (e *depthFrameTimeFailure) Unwrap() error { return native.ErrInvalid }
+
 // Decode validates a whole partial-depth snapshot; it never merges a missing
 // side from a previous frame or treats malformed data as a heartbeat.
 func Decode(data []byte, symbol string, received time.Time) (*commonv1.VenueBook, error) {
 	var frame depthFrame
 	if len(data) > 64*1024 || json.Unmarshal(data, &frame) != nil || frame.Event != "depthUpdate" ||
 		frame.Symbol != symbol || !native.Symbol(symbol) || frame.First <= 0 || frame.Sequence < frame.First ||
-		frame.Time <= 0 || frame.Time > received.Add(500*time.Millisecond).UnixMilli() || received.UnixMilli()-frame.Time >= native.BookAge.Milliseconds() {
+		frame.Time <= 0 {
 		return nil, native.ErrInvalid
+	}
+	if frame.Time > received.Add(500*time.Millisecond).UnixMilli() || received.UnixMilli()-frame.Time >= native.BookAge.Milliseconds() {
+		return nil, &depthFrameTimeFailure{
+			age: received.UnixMilli() - frame.Time,
+		}
 	}
 	bids, err := levels(frame.Bids, true)
 	if err != nil {

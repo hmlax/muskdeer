@@ -29,6 +29,8 @@ const (
 	sourceFallback           = "market.source.fallback"
 	sourceSocketReady        = "market.source.ws_ready"
 	sourceReasonInvalid      = "INVALID_SOURCE"
+	sourceReasonStale        = "STALE_EVENT"
+	sourceReasonFuture       = "FUTURE_EVENT"
 	sourceReasonTimeout      = "TIMEOUT"
 	sourceReasonCanceled     = "CANCELED"
 	sourceReasonDNS          = "DNS"
@@ -113,7 +115,13 @@ func sourceReason(err error) string {
 	var verification *tls.CertificateVerificationError
 	var authority x509.UnknownAuthorityError
 	var failure *sourceFailure
+	var frameTime *depthFrameTimeFailure
 	switch {
+	case errors.As(err, &frameTime):
+		if frameTime.age < 0 {
+			return sourceReasonFuture
+		}
+		return sourceReasonStale
 	case errors.Is(err, context.Canceled):
 		return sourceReasonCanceled
 	case errors.Is(err, context.DeadlineExceeded):
@@ -158,6 +166,11 @@ func (r *Runtime) sourceReporter(symbol string) func(context.Context, sourceEven
 		if errors.As(event.err, &closed) {
 			code = closed.Code
 		}
+		var eventAge int64
+		var frameTime *depthFrameTimeFailure
+		if errors.As(event.err, &frameTime) {
+			eventAge = frameTime.age
+		}
 		level := slog.LevelInfo
 		reason := ""
 		if event.err != nil {
@@ -165,7 +178,7 @@ func (r *Runtime) sourceReporter(symbol string) func(context.Context, sourceEven
 		}
 		return r.logger.LogAttrs(ctx, level, event.kind, slog.String("source", native.Source), slog.String("symbol", symbol),
 			slog.String("stage", stage), slog.String("reason", reason), slog.Int("http_status", status),
-			slog.Int("ws_code", code), slog.Int("attempt", event.attempt), slog.Int64("queue_ms", queued.Milliseconds()),
+			slog.Int("ws_code", code), slog.Int64("event_age_ms", eventAge), slog.Int("attempt", event.attempt), slog.Int64("queue_ms", queued.Milliseconds()),
 			slog.Int64("retry_after_ms", max(0, time.Until(retry).Milliseconds())))
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/hmlax/muskdeer/deer/logging"
+	"github.com/hmlax/muskdeer/deer/trading/native"
 )
 
 func TestSourceDiagnosticsKeepStagesAndCodesWithoutRemoteText(t *testing.T) {
@@ -98,4 +100,64 @@ func TestWebsocketHandshakeThrottlingHonorsRetryAfter(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestSourceDiagnosticsDistinguishExpiredAndFutureFrames(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		event  int64
+		reason string
+		age    int64
+	}{
+		{
+			name:   "stale",
+			event:  1400,
+			reason: "STALE_EVENT",
+			age:    1600,
+		},
+		{
+			name:   "future",
+			event:  3600,
+			reason: "FUTURE_EVENT",
+			age:    -600,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var output bytes.Buffer
+			logger, err := logging.New(t.Context(), nil, logging.Identity{
+				Service:  "market",
+				Instance: "test-node",
+			}, &output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if err := logger.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
+			data := []byte(fmt.Sprintf(`{"e":"depthUpdate","E":%d,"s":"BTCUSDT","U":10,"u":12,"b":[["100","2"]],"a":[["101","3"]]}`, tc.event))
+			book, err := Decode(data, "BTCUSDT", time.UnixMilli(3000))
+			if book != nil || !errors.Is(err, native.ErrInvalid) {
+				t.Fatalf("invalid source time accepted: %v", err)
+			}
+			runtime := &Runtime{logger: logger}
+			if err := runtime.sourceReporter("BTCUSDT")(t.Context(), sourceEvent{
+				kind: sourceFailed,
+				err:  sourceError(sourceStageWSDecode, err, 0),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Reason string `json:"reason"`
+				Age    int64  `json:"event_age_ms"`
+			}
+			if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Reason != tc.reason || got.Age != tc.age {
+				t.Fatalf("source timing rejection lost reason/age: %s", output.String())
+			}
+		})
+	}
 }
