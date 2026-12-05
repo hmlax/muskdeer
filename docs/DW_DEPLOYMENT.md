@@ -12,6 +12,14 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-05 同轮补单决策统计与未补齐排查
+
+execution更新为`muskdeer-execution:refill-stats-20261205-0c8b8ee66472-wip-f8444bea1f3b`（08:30:08 UTC，归档sha256 `664816f4…`），其余服务不变；两端校验一致、Compose仅execution三行变化、healthy、重启0次，不运行迁移，参数/启停/历史不变。私有备份位于`.deploy/refill-stats-20261205`。
+
+BTC 150秒统计（5个窗口）：`nothing_retired` 62、`newest_fill` 55、`newest_clamp_this_round` 23、`same_fill` 23、`same_unblocked` 22、`newest_none` 14、其余≤3。按轮次对照QuoteFlow：首批单边且有撤单的轮次中21/56补齐≥5笔；补1–4笔的轮次多为价格回摆后最新目标其余档位仍在位，并非漏补。所谓单边首批不全是缺口。
+
+关键结论（按盘口样本所处轮次阶段，`spreadflow`→`newestflow`）：宽价差原先50%出现在下一轮观察阶段（该阶段70%样本宽），上线后20%在观察阶段、30%在补单在途、23%在撤旧到补单之间。补单只把缺口从“下一轮首波”挪到“本轮补单波”，因为邮箱总有新目标、下一轮本就紧接开始，二者时点相近，缺口长度（撤交叉单回执→被挡侧最优价回执，约1–2次往返）未缩短。SDK无批量撤单，仅逐笔CancelOrder。
+
 ## 2026-12-05 同轮补单改用最新目标
 
 execution更新为`muskdeer-execution:newest-refill-20261205-71d1a2cfae6e-wip-732ff57efc3d`（08:16:44 UTC，归档sha256 `175d3b6b…`），其余服务不变；两端校验一致、Compose仅execution三行变化、healthy、重启0次，不运行迁移，参数/启停/历史不变。私有备份位于`.deploy/newest-refill-20261205`。
