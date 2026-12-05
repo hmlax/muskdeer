@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -40,7 +41,7 @@ func NewFeed(symbol string) (*Feed, error) {
 	return &Feed{
 		symbol:      symbol,
 		url:         endpoint + strings.ToLower(symbol) + "@depth20@100ms",
-		snapshotURL: "https://fapi.binance.com/fapi/v1/depth?symbol=" + symbol + "&limit=20",
+		snapshotURL: "https://fapi.binance.com/fapi/v1/depth?symbol=" + url.QueryEscape(symbol) + "&limit=20",
 		http: &http.Client{
 			Timeout: 500 * time.Millisecond,
 			Transport: &http.Transport{

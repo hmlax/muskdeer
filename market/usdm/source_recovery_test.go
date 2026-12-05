@@ -217,3 +217,32 @@ func TestSlowSuccessfulFallbackRefreshesBeforePriorObservationExpires(t *testing
 		t.Fatalf("fresh fallback stopped: count=%d error=%v", count, err)
 	}
 }
+
+func TestDepthRESTEscapesUnicodeSymbolWithoutChangingBinding(t *testing.T) {
+	symbol := "币安人生USDT"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for _, value := range r.RequestURI {
+			if value > 127 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+		}
+		if r.URL.Query().Get("symbol") != symbol || r.URL.Query().Get("limit") != "20" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"lastUpdateId":10,"E":%d,"T":%d,"bids":[["99","1"]],"asks":[["101","1"]]}`, time.Now().UnixMilli(), time.Now().UnixMilli())
+	}))
+	defer server.Close()
+	feed, err := NewFeed(symbol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed.snapshotURL = strings.Replace(feed.snapshotURL, "https://fapi.binance.com", server.URL, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	book, err := feed.snapshot(ctx)
+	if err != nil || book.Symbol != symbol {
+		t.Fatalf("REST query encoding rejected or changed the configured symbol: book=%v error=%v", book, err)
+	}
+}

@@ -108,3 +108,5 @@ REST按尝试开始到下一次尝试开始的750ms节奏刷新（长排队后�
 事件market.source.failed记录ws_dial/ws_read/ws_decode/rest_admission/rest_http/rest_decode、原因类别、HTTP状态、WS关闭码、重连次数、排队和Retry-After冷却；ws_ready标记重连后首次有效WS帧，fallback/recovered标记协调器接纳通道切换。只保留安全类别与数值，不记录原始异常、响应、URL或帧体。应用配置、策略参数和启停继续使用原权威。
 
 回归先复现WS握手失败令REST直接死亡、500ms排队期限无法发起真实HTTP；修复后覆盖反复WS失败下连续新鲜REST、WS恢复不受排队阻塞且取消冗余工作、失败不续期、共享限流、队首取消、98等待者公平前进、冷却动态延长、诊断脱敏和日志失败退出。market全包-race含goleak、全仓普通测试、生成检查及lint通过。本阶段只有源码完成，实际dw发布与观察见后续部署记录。
+
+2026-12-05 发布后诊断额外确认：币安人生USDT 的 REST 查询原先直接拼接非 ASCII symbol，持续被 HTTP 400 拒绝。查询值现用 URL 百分号编码，服务端解码身份保持；本地回归和 dw 同源公开接口只读 HTTP 200 验证通过，不改品种绑定、参数或账户状态。
