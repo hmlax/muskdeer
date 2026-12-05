@@ -12,6 +12,12 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-05 发送波次整波预留
+
+execution更新为`muskdeer-execution:wave-full-20261205-141f5096ca94-wip-2712ac6beb77`（03:29:32 UTC，归档sha256 `e83f182a…`），其余服务不变；两端校验一致、Compose仅execution三行变化、healthy、重启0次，不运行迁移，参数/启停/历史不变。私有备份位于`.deploy/wave-full-20261205`。
+
+对比批量下单版（`gap-20261203/stage6` → `stage7`，各150秒BTC/ETH/HYPE QuoteFlow）：批量调用含1笔占比70%→28%，每轮调用中位10→2–3次；但等待整波名额使“目标接纳→本轮首发”中位57→215ms、波次间隔4→146ms，单次批量调用93→141ms，源收到→回执中位576→635ms、P90 944→964ms，未改善。补单超期1,765→2,033、撤单超期4→118（98品种）。同窗写入约784笔/秒（下单48,382、撤单68,882），128个逻辑订单名额每笔约占140ms，发送池接近饱和。价差（`wavespread`）：BTC超20跳23%、ETH 9%，与批量版21%/10%相当。
+
 ## 2026-12-04 被阻挡最优价贴近旧单
 
 execution两次更新，其余服务不变，不运行迁移，参数/启停/历史不变：09:37:02 UTC `muskdeer-execution:touch-clamp-20261204-ff6e1ef86700-wip-b38ead32f09a`（归档sha256 `440a9322…`），09:46:19 UTC取消梯子范围限制后为`muskdeer-execution:touch-clamp2-20261204-4fac4873b304-wip-b625f184397d`（`6077fc3d…`）。两次均两端校验一致、Compose仅execution三行变化、healthy、重启0次。私有备份位于`.deploy/touch-clamp-20261204`、`.deploy/touch-clamp2-20261204`。
