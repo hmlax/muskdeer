@@ -186,7 +186,9 @@ func (f *Feed) fallbackDepth(ctx context.Context, activity *depthActivity, updat
 				}
 			}
 		}
-		next = time.Now().Add(snapshotInterval)
+		// Start-to-start cadence keeps a slow but successful HTTP response
+		// from consuming the next refresh interval as well as its own time.
+		next = queued.Add(snapshotInterval)
 		if resumed {
 			next = activity.quietAt()
 		}

@@ -175,3 +175,45 @@ func TestSourceDiagnosticFailureStopsAndJoinsFeedOwners(t *testing.T) {
 		t.Fatalf("fatal diagnostic failure was retried or abandoned: %v", err)
 	}
 }
+
+func TestSlowSuccessfulFallbackRefreshesBeforePriorObservationExpires(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/snapshot" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(450 * time.Millisecond):
+		}
+		_, _ = fmt.Fprintf(w, `{"lastUpdateId":10,"E":%d,"T":%d,"bids":[["99","1"]],"asks":[["101","1"]]}`, time.Now().UnixMilli(), time.Now().UnixMilli())
+	}))
+	defer server.Close()
+	feed, err := NewFeed("BTCUSDT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed.url = "wss" + strings.TrimPrefix(server.URL, "https")
+	feed.dialer.TLSClientConfig = server.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	feed.http = server.Client()
+	feed.snapshotURL = server.URL + "/snapshot"
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var validUntil int64
+	count := 0
+	err = feed.Run(ctx, func(_ context.Context, book *common.VenueBook) error {
+		if validUntil > 0 && time.Now().UnixMilli() > validUntil {
+			t.Error("successful HTTP fallback manufactured an avoidable freshness gap")
+		}
+		validUntil = book.ValidUntilMs
+		count++
+		if count == 3 {
+			cancel()
+		}
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) || count != 3 {
+		t.Fatalf("fresh fallback stopped: count=%d error=%v", count, err)
+	}
+}
