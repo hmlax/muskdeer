@@ -12,6 +12,12 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-05 失败日志上游码与策略阶段
+
+execution与strategy更新为`diag-codes-20261205-246cffe72fa2-wip-7e78199468c2`（06:12:27 UTC，同一归档sha256 `4d362176…`）；strategy上次为`wash-pre-optimized-20261202`，其间strategy依赖代码仅本次日志改动。两端校验一致、Compose仅两服务六行变化、均healthy、重启0次，不运行迁移，参数/启停/历史不变。私有备份位于`.deploy/diag-codes-20261205`。
+
+稳定后180秒：执行侧OUTCOME_UNKNOWN（protection 4、source 2、retirement 2）的upstream_code均为`DeadlineExceeded`，即上游调用在本轮期限内未返回；补单`DEADLINE_EXCEEDED` 92次为`context.DeadlineExceeded`（本地排队期限，未发出）。策略propose失败120次为`stage=book, upstream_code=Unavailable`，集中在M/SUN/UB/FF/Q等冷门品种（源盘口过期），另有submit阶段Unavailable 6次；重启后前90秒出现的`targets`阶段Unavailable（持仓快照不可用且规则缓存为空）稳定后不再出现。
+
 ## 2026-12-05 批量下单按调用计发送名额
 
 execution更新为`muskdeer-execution:batch-calls-20261205-898beea9827d-wip-68236b03e7b2`（05:46:45 UTC，归档sha256 `e8e157d2…`），其余服务不变；两端校验一致、Compose仅execution三行变化、healthy、重启0次，不运行迁移，参数/启停/历史不变。私有备份位于`.deploy/batch-calls-20261205`。
