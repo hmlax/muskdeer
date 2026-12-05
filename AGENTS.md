@@ -1,5 +1,7 @@
 # Muskdeer — Codex 工作约定
 
+2026-12-05 用户要求补齐失败诊断：直发market_maker轮次失败日志在reason/step外增加upstream_code（按错误树顺序列出各gRPC码及裸上下文结束，无则none，不含状态消息）；策略铺单失败日志增加stage（book=轮询源盘口、targets=本地目标规则、submit=执行接纳）与upstream_code。仅诊断，不改变重试、保护、UNKNOWN、新鲜度或发送行为；部署dw execution与strategy。见docs/DIRECT_MAKER_QUOTES.md。
+
 2026-12-05 用户同意批量下单按调用计发送名额：直发market_maker补单波次每个BatchPlace调用（同用户/基金/品种、方向、杠杆）占全进程128发送名额中的1个，不再按笔计；波次取至多8笔且调用数不超上限的最长前缀，整波FIFO预留。撤单逐笔调用仍每笔1个名额，可选刷新4按笔计；上游同时在途订单可多于128笔。本条替代2026-12-05批量下单“全部按逻辑订单计数”的约定；新鲜度、配置/资金/自成交、单一写入者、UNKNOWN不重发不变，仅部署dw execution。见docs/DIRECT_MAKER_QUOTES.md。
 
 2026-12-05 用户要求批量下单整波发送：直发market_maker下单/撤单波次在全进程FIFO发送池中一次预留整波名额（min(待发笔数,8)），获准后整波一起发送，不再先取1个名额、仅无人排队时借用其余；队首未凑齐时后来者不得插队，队首离队后按序放行。全进程128逻辑订单名额、每波8、准备128/可选刷新4、新鲜度、配置/资金/自成交检查、单一写入者及UNKNOWN不重发不变；仅部署dw execution。见docs/DIRECT_MAKER_QUOTES.md。

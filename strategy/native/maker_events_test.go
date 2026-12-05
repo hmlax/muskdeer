@@ -8,8 +8,12 @@ import (
 	"testing/synctest"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	common "github.com/hmlax/muskdeer/deer/pb/common/v1"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
+	values "github.com/hmlax/muskdeer/deer/trading/native"
 	"github.com/hmlax/muskdeer/deer/trading/venueconfig"
 )
 
@@ -27,6 +31,8 @@ type makerHarness struct {
 	observed     int
 	polled       int
 	pollBook     *common.VenueBook
+	pollErr      error
+	reportErrs   []error
 	proposals    []makerProposal
 	reports      []string
 }
@@ -58,7 +64,7 @@ func (h *makerHarness) loop(interval time.Duration) *makerLoop {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			h.polled++
-			return h.pollBook, nil
+			return h.pollBook, h.pollErr
 		},
 		propose: func(_ context.Context, _ *makerState, book *common.VenueBook, trigger string) error {
 			h.mu.Lock()
@@ -66,10 +72,11 @@ func (h *makerHarness) loop(interval time.Duration) *makerLoop {
 			h.proposals = append(h.proposals, makerProposal{sequence: book.GetSequence(), trigger: trigger, at: time.Now()})
 			return nil
 		},
-		report: func(_ context.Context, step string, _ error) error {
+		report: func(_ context.Context, step string, err error) error {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			h.reports = append(h.reports, step)
+			h.reportErrs = append(h.reportErrs, err)
 			return nil
 		},
 	}
@@ -257,5 +264,38 @@ func TestDirectMakerWorkerSelection(t *testing.T) {
 		if directMakerWorker(cfg) {
 			t.Fatalf("polling path changed: %+v", cfg)
 		}
+	}
+}
+
+// A stale polled source is reported as a book-stage failure with the market's
+// gRPC code, distinct from local target or execution submission failures.
+func TestDirectMakerReportsStaleSourceAsBookStage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := &makerHarness{active: true, pollErr: status.Error(codes.Unavailable, "stale")}
+		_, stop := startMakerLoop(t, h, 200*time.Millisecond)
+		synctest.Wait()
+		time.Sleep(200 * time.Millisecond)
+		synctest.Wait()
+		h.mu.Lock()
+		reports, errs := append([]string(nil), h.reports...), append([]error(nil), h.reportErrs...)
+		h.mu.Unlock()
+		if len(reports) != 1 || reports[0] != "propose" || makerFailureStage(errs[0]) != makerStageBook || values.UpstreamCodes(errs[0]) != "Unavailable" {
+			t.Fatalf("reports=%v errs=%v", reports, errs)
+		}
+		if err := stop(); !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestMakerFailureStageSurvivesWrappingAndKeepsCause(t *testing.T) {
+	t.Parallel()
+	if makerFailed(makerStageSubmit, nil) != nil || makerFailureStage(errors.New("x")) != "" {
+		t.Fatal("nil or untagged error gained a stage")
+	}
+	cause := status.Error(codes.ResourceExhausted, "busy")
+	err := errors.Join(errors.New("outer"), makerFailed(makerStageSubmit, cause))
+	if makerFailureStage(err) != makerStageSubmit || !errors.Is(err, cause) || values.UpstreamCodes(err) != "ResourceExhausted" {
+		t.Fatalf("stage=%q codes=%q", makerFailureStage(err), values.UpstreamCodes(err))
 	}
 }

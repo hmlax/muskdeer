@@ -3,6 +3,7 @@ package native
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"io"
 	"log/slog"
 	"sync"
@@ -96,10 +97,10 @@ func (l *makerLoop) run(ctx context.Context, books <-chan *commonv1.VenueBook) e
 		if book == nil {
 			var err error
 			if book, err = l.book(op); err != nil {
-				return err
+				return makerFailed(makerStageBook, err)
 			}
 			if book == nil {
-				return values.ErrInvalid
+				return makerFailed(makerStageBook, values.ErrInvalid)
 			}
 		}
 		last, proposed = book.GetSequence(), true
@@ -185,8 +186,9 @@ func runDirectMaker(ctx context.Context, db *gorm.DB, factory *rpcclient.Factory
 	var group sync.WaitGroup
 	defer func() { cancel(); group.Wait() }()
 	group.Go(func() { streamMakerBooks(work, factory, startup.Symbol, cfg.PollInterval, books, streamFailures) })
-	report := func(ctx context.Context, step string, _ error) error {
-		return logger.LogAttrs(ctx, slog.LevelWarn, values.StateRecovering, slog.String("symbol", startup.Symbol), slog.String("step", step))
+	report := func(ctx context.Context, step string, err error) error {
+		return logger.LogAttrs(ctx, slog.LevelWarn, values.StateRecovering, slog.String("symbol", startup.Symbol), slog.String("step", step),
+			slog.String("stage", makerFailureStage(err)), slog.String("upstream_code", values.UpstreamCodes(err)))
 	}
 	loop := &makerLoop{
 		interval: cfg.PollInterval,
@@ -303,11 +305,11 @@ func proposeDirectMaker(ctx context.Context, factory *rpcclient.Factory, cfg *ve
 	defer func() { tracing.RecordError(ctx, result); span.End() }()
 	targets, err := rules.targets(ctx, cfg, state.profile, book, state.snapshot, state.readErr)
 	if err != nil {
-		return err
+		return makerFailed(makerStageTargets, err)
 	}
 	conn, err := factory.Client(rpcclient.Target{Service: rpcsecurity.ServiceExecution})
 	if err != nil {
-		return err
+		return makerFailed(makerStageSubmit, err)
 	}
 	plan := &executionvenuev1.QuotePlan{
 		Scope:              values.Scope(state.profile),
@@ -321,5 +323,36 @@ func proposeDirectMaker(ctx context.Context, factory *rpcclient.Factory, cfg *ve
 	}
 	span.SetAttributes(attribute.String("quote.target.id", plan.RequestId), attribute.Int64("market.source.sequence", book.Sequence))
 	_, err = executionvenuev1.NewExecutionClient(conn).Reconcile(ctx, plan)
-	return err
+	return makerFailed(makerStageSubmit, err)
+}
+
+const (
+	makerStageBook    = "book"    // Polled source book read (market GetBook).
+	makerStageTargets = "targets" // Local target rules over book and portfolio.
+	makerStageSubmit  = "submit"  // Execution Reconcile admission.
+)
+
+// makerFailure tags a proposal error with the stage that produced it so the
+// existing recovery log can tell a stale source from a rejected submission.
+// It changes no retry or proposal behavior.
+type makerFailure struct {
+	stage string
+	err   error
+}
+
+func (e *makerFailure) Error() string { return e.stage + ": " + e.err.Error() }
+func (e *makerFailure) Unwrap() error { return e.err }
+
+func makerFailed(stage string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &makerFailure{stage: stage, err: err}
+}
+
+func makerFailureStage(err error) string {
+	if failure, ok := errors.AsType[*makerFailure](err); ok {
+		return failure.stage
+	}
+	return ""
 }

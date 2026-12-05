@@ -1,5 +1,10 @@
 # 当前进度
 
+## 2026-12-05 失败日志上游码与策略阶段：源码验证
+
+- 新增`native.UpstreamCodes`汇总错误树中的gRPC码；执行侧直发铺单失败日志增加upstream_code，策略铺单失败按book/targets/submit标注stage并记录upstream_code。仅诊断，不改变业务行为。
+- 测试：UpstreamCodes树序/去重/上下文/无状态样例，策略轮询源Unavailable报告为book阶段、阶段标记经Join保留；go test（native、strategy、execution/venue、himalaya）、-race（strategy/native、native）、strategy/native集成、make lint（0新增）通过。
+
 ## 2026-12-05 批量下单按调用计发送名额：源码验证
 
 - reserveQuoteBatchWave按BatchPlace分组（quoteBatchPrefix）计名额，sendQuoteWave在批量客户端下使用；撤单与非批量路径仍按笔。原批量集成测试“8笔占8名额”断言随用户决定改为“8笔2次调用占2名额”。
