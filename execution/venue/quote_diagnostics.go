@@ -28,6 +28,7 @@ const (
 	reasonInvalidSubmit       = "INVALID_SUBMIT"
 	reasonInvalidConfig       = "INVALID_CONFIG"
 	reasonNotDispatched       = "NOT_DISPATCHED"
+	reasonQuoteRejected       = "QUOTE_REJECTED"
 	reasonOutcomeUnknown      = "OUTCOME_UNKNOWN"
 	quoteOperationPlace       = "place"
 	quoteOperationCancel      = "cancel"

@@ -37,6 +37,8 @@ func safeReason(err error) string {
 	switch {
 	case err == nil:
 		return ""
+	case errors.Is(err, gateway.ErrQuoteRejected):
+		return reasonQuoteRejected
 	case errors.Is(err, ErrRiskLimit):
 		return "RISK_LIMIT"
 	case errors.Is(err, domain.ErrLeaseLost):

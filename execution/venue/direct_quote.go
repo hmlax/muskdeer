@@ -90,6 +90,37 @@ func (r *Runtime) sendDirectQuote(ctx context.Context, cycle *quoteCycle, reques
 	if !ok {
 		return ErrInvalidConfig
 	}
+	bounded, release, err := r.admitDirectQuote(ctx, cycle, request)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if batch, ok := client.(gateway.QuoteBatchClient); ok {
+		return r.dispatchQuoteBatch(bounded, cycle, batch, []gateway.QuoteRequest{request})[0]
+	}
+	markQuoteObservationDirty(bounded)
+	started := time.Now()
+	response, err := client.SubmitQuote(bounded, request)
+	r.publishQuoteFlow(bounded, cycle, request, response, started, time.Now(), err)
+	return err
+}
+
+// admitDirectQuote preserves the per-order admission and freshness checks for
+// both a single replacement and each member of a grouped SDK batch. Its caller
+// owns cleanup until all accepted SDK calls have joined.
+func (r *Runtime) admitDirectQuote(ctx context.Context, cycle *quoteCycle, request gateway.QuoteRequest) (context.Context, func(), error) {
+	var cleanups []func()
+	release := func() {
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			cleanups[i]()
+		}
+	}
+	ready := false
+	defer func() {
+		if !ready {
+			release()
+		}
+	}()
 	// Admission waits consume the original observation window. They cannot
 	// authorize a stale send or extend either freshness deadline.
 	until := time.UnixMilli(min(cycle.authority.Book.GetValidUntilMs(), cycle.snapshot.GetValidUntilMs())).Add(-50 * time.Millisecond)
@@ -103,10 +134,10 @@ func (r *Runtime) sendDirectQuote(ctx context.Context, cycle *quoteCycle, reques
 	if !urgent && r.quoteRefreshSlots != nil {
 		select {
 		case r.quoteRefreshSlots <- struct{}{}:
-			defer func() { <-r.quoteRefreshSlots }()
+			cleanups = append(cleanups, func() { <-r.quoteRefreshSlots })
 		default:
 			finishAdmission(errQuoteRefreshBusy)
-			return errQuoteRefreshBusy
+			return nil, nil, errQuoteRefreshBusy
 		}
 	}
 	if r.quoteBudget != nil {
@@ -114,13 +145,13 @@ func (r *Runtime) sendDirectQuote(ctx context.Context, cycle *quoteCycle, reques
 			permit, err := r.quoteBudget.acquire(admit)
 			if err != nil {
 				finishAdmission(err)
-				return err
+				return nil, nil, err
 			}
-			defer permit.release()
+			cleanups = append(cleanups, permit.release)
 			ctx = withQuoteSendPermit(ctx, permit)
 		} else if _, _, err := r.reserveQuoteSend(ctx); err != nil {
 			finishAdmission(err)
-			return err
+			return nil, nil, err
 		}
 	} else if r.quoteSlots != nil {
 		if urgent {
@@ -128,41 +159,35 @@ func (r *Runtime) sendDirectQuote(ctx context.Context, cycle *quoteCycle, reques
 			case r.quoteSlots <- struct{}{}:
 			case <-admit.Done():
 				finishAdmission(admit.Err())
-				return admit.Err()
+				return nil, nil, admit.Err()
 			}
 		} else {
 			select {
 			case r.quoteSlots <- struct{}{}:
 			default:
 				finishAdmission(errQuoteRefreshBusy)
-				return errQuoteRefreshBusy
+				return nil, nil, errQuoteRefreshBusy
 			}
 		}
-		defer func() { <-r.quoteSlots }()
+		cleanups = append(cleanups, func() { <-r.quoteSlots })
 	}
 	finishAdmission(nil)
 	if !quoteConfigCheckedFrom(ctx) {
 		if err := r.checkDirectQuoteConfig(ctx, cycle.profile); err != nil {
-			return err
+			return nil, nil, err
 		}
 	}
 	// A wave-checked sibling admitted after cancellation never reaches the SDK.
 	if err := ctx.Err(); err != nil {
-		return err
+		return nil, nil, err
 	}
 	if deadline, ok := ctx.Deadline(); !ok || min(time.Until(deadline), time.Until(until)) < minimumLiveSDKWindow {
-		return native.ErrInvalid
+		return nil, nil, native.ErrInvalid
 	}
 	bounded, cancel := context.WithTimeout(ctx, min(time.Until(until), maximumOperationTimeout))
-	defer cancel()
-	markQuoteObservationDirty(bounded)
-	started := time.Now()
-	response, err := client.SubmitQuote(bounded, request)
-	r.publishQuoteFlow(bounded, cycle, request, response, started, time.Now(), err)
-	if err != nil {
-		return err
-	}
-	return nil
+	cleanups = append(cleanups, cancel)
+	ready = true
+	return bounded, release, nil
 }
 
 type quoteConfigCheckedKey struct{}

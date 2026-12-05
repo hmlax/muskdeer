@@ -181,13 +181,20 @@ func (r *Runtime) sendQuoteWave(ctx context.Context, cycle *quoteCycle, requests
 		}
 		work = withQuoteConfigChecked(work)
 		results := make([]error, len(batch))
-		var group sync.WaitGroup
-		for index, request := range batch {
-			group.Go(func() { results[index] = r.sendDirectQuote(work, cycle, request) })
+		if client, ok := r.client.Load().Client.(gateway.QuoteBatchClient); ok && (r.quoteBudget != nil || r.quoteSlots == nil) {
+			results = r.sendDirectQuoteBatches(work, cycle, client, batch)
+		} else {
+			// Legacy slot-only clients must acquire concurrently: preparing an
+			// entire wave while holding a smaller channel would deadlock. A
+			// batch-capable client still uses one-item BatchPlace in this path.
+			var group sync.WaitGroup
+			for index, request := range batch {
+				group.Go(func() { results[index] = r.sendDirectQuote(work, cycle, request) })
+			}
+			group.Wait()
 		}
 		// Join every accepted sibling before releasing any capacity or writer.
 		// Never replay an ambiguous send or dispatch the remaining batch on failure.
-		group.Wait()
 		release()
 		var failures []error
 		for _, err := range results {
