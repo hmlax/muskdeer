@@ -124,6 +124,7 @@ dw复测发现整梯上盘后，源价移动时约419次/120秒退旧步骤以OB
 - `calls`/`orders`/`outcomes`：`ok`、`unknown`、`rejected`、`not_sent`、`context_end`、`error`；失败且已进入SDK传输时附`@阶段`（`stream_open`、`send_message`、`receive_response`等），可区分卡在建流还是等服务端回复。批量调用任一项UNKNOWN即记`unknown`。
 - `pool_wait_us`：本进程发送池（全进程128）每波等待；`stream_us`：进入SDK至请求体可发出（gRPC建流，含连接并发流上限的排队）；`server_us`：请求体发出至调用返回；`left_at_body_us`：请求体发出时剩余期限（min/p10/p50）。
 - 复用WashTrade的有界调用观察，不记录错误文本、请求体、凭据或订单身份；仅诊断，不改变名额、期限、重试或结果分类。
+- dw实测（见DW_DEPLOYMENT.md）：撤单失败全部为请求体已发出后等待回复时本轮2秒期限到期，建流与发送池不是主因；整梯下单最后回执p90约1.0–1.46秒后才开始撤旧，21–29笔撤单按8笔一波逐波等最慢一笔，后几波发出时只剩几十毫秒。
 
 ### 同轮补单改用最新目标（2026-12-05 补充）
 
