@@ -38,6 +38,10 @@ type (
 	BatchPlaceError      = pb.BatchPlaceError
 	CancelOrderRequest   = pb.CancelOrderRequest
 	CancelOrderResponse  = pb.CancelOrderResponse
+	BatchCancelRequest   = pb.BatchCancelRequest
+	BatchCancelResponse  = pb.BatchCancelResponse
+	BatchCancelResult    = pb.BatchCancelResult
+	BatchCancelError     = pb.BatchCancelError
 	GetAccountResponse   = pb.GetAccountResponse
 	OrderRow             = pb.OrderRow
 	DealRow              = pb.DealRow
@@ -255,6 +259,25 @@ func (c *Client) CancelOrder(ctx context.Context, req *pb.CancelOrderRequest) (*
 
 func (c *Client) CancelOrderWith(ctx context.Context, in CancelInput) (*pb.CancelOrderResponse, error) {
 	return c.CancelOrder(ctx, in.Proto())
+}
+
+// BatchCancel submits 1..64 explicit same-fund, same-symbol cancellations in
+// one RPC, with no chunking or automatic replay. A nil RPC error does not mean
+// every item succeeded: inspect each result and OutcomeUnknown. A lost RPC
+// response may hide completed cancellations; reconcile the original IDs first.
+// Older servers return Unimplemented; there is no single-order fallback.
+func (c *Client) BatchCancel(ctx context.Context, req *pb.BatchCancelRequest) (*pb.BatchCancelResponse, error) {
+	if err := validateBatchCancel(req); err != nil {
+		return nil, err
+	}
+	return call(c, ctx, func(ctx context.Context) (*pb.BatchCancelResponse, error) {
+		return c.api.BatchCancel(ctx, req, grpc.MaxRetryRPCBufferSize(0))
+	})
+}
+
+// BatchCancelWith constructs an explicit typed batch and calls BatchCancel once.
+func (c *Client) BatchCancelWith(ctx context.Context, in BatchCancelInput) (*pb.BatchCancelResponse, error) {
+	return c.BatchCancel(ctx, in.Proto())
 }
 
 // ── Market data helper ─────────────────────────────────────────────────────────

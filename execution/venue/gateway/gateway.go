@@ -77,6 +77,13 @@ type QuoteBatchClient interface {
 	SubmitQuoteBatch(context.Context, []QuoteRequest) []QuoteOutcome
 }
 
+// QuoteCancelBatchClient cancels explicit orders in one fund and symbol once.
+// Errors retain input order; nil confirms that cancellation. Failed or missing
+// receipts never authorize replay, a single-order fallback or cancel-all.
+type QuoteCancelBatchClient interface {
+	CancelQuoteBatch(context.Context, []CancelRequest) []error
+}
+
 // WashClient publishes one development market-data event without persistence.
 type WashClient interface {
 	WashMarket(context.Context, string) (*WashMarketRules, error)

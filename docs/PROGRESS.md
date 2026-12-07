@@ -1,5 +1,11 @@
 # 当前进度
 
+## 2026-12-07 做市批量撤单 SDK 适配：源码验证
+
+- 按本机Himalaya SDK（c40aa721加未提交BatchCancel）原样同步7个库源码/测试/生成物文件；不带入可选压测程序，不修改SDK实现或上游撮合。新增gateway.QuoteCancelBatchClient及himalaya.CancelQuoteBatch，同用户/基金/品种1–64个明确非零且不重复订单ID，一次RPC，不扩展全撤。
+- 回执按index/order_id映射，只有success、无错误且outcome_unknown=false计确认；部分确认保留，缺失/重复/错身份/非法结果及任何RPC错误保守UNKNOWN，发送前非法或已取消为NotDispatched。复用有界SDK分段观察；不重试、不拆单或回退CancelOrder。SDK只读部署记录已确认dw上游提供新RPC，尚未切换本项目运行路径。
+- 回归先确认适配器尚无批量撤单能力，再验证64笔单RPC、原身份、乱序/缺失/重复/错ID/未知标记/空回执/逐笔错误及超时/取消/Unavailable/Unimplemented不重发、输入无效不发送。SDK全包与适配器全包race通过；contract/fmt及lint0新增通过。原56份未提交修改保留；本步未部署。
+
 ## 2026-12-07 全部运行参数运行中可改：源码验证
 
 - 规则：`instanceconfig.LiveEdit`（替代`LiveMakerEdit`）放行执行时序、铺单/网格/长网格整段及WashTrade数量上限/倍数/间隔的修改，不递增修订；`MakerLadderEdit`判定运行中是否需铺单检查。`LiveSettings(startup, parameters)`返回应用当前值的启动配置副本（拒绝跨类型及WashTrade模式变化），strategy与execution共用。迁移0009替换修订触发器，账本9条。

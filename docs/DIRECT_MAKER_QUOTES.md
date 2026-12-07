@@ -240,3 +240,7 @@ dw实测每轮账户观察：GetMarket∥GetAccountForFund、ListOrdersForFund�
 ### 共享发送位128（2026-12-03 补充）
 
 交叉单受控撤出后，原本中止的轮次实际发送撤单，与补单竞争64个共享发送位，dw补单步骤等待发送位超期DEADLINE_EXCEEDED由279升至约570/120秒。用户要求提高发送位：maximumConcurrentQuoteSends由64提高到128，子波仍8笔。仅放宽进程内在途上限，不代表上游订单服务、HAProxy或撮合的实际容量提高；等待仍消耗原观察窗口，不延长新鲜度期限。
+
+## 批量撤单 SDK 适配（2026-12-07）
+
+SDK现支持同用户/资金/品种的1–64个明确订单ID一次BatchCancel。gateway.QuoteCancelBatchClient的逐项错误与输入顺序一致；nil仅表示经index/order_id匹配、success=true、无内层错误及outcome_unknown=false的确认。其他结果保守未知，局部确认可保留；空集合不表示全撤，非法输入或发送前取消不发送，RPC失败不重试、不回退单笔。原样同步本机SDK库及生成物（不带可选压测程序），业务运行路径的接入与发布单独验收。

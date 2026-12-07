@@ -44,6 +44,7 @@ const (
 	Order_OpenPositionStream_FullMethodName           = "/orderservice.Order/OpenPositionStream"
 	Order_ClosePositionStream_FullMethodName          = "/orderservice.Order/ClosePositionStream"
 	Order_CancelOrder_FullMethodName                  = "/orderservice.Order/CancelOrder"
+	Order_BatchCancel_FullMethodName                  = "/orderservice.Order/BatchCancel"
 	Order_CancelOrderStream_FullMethodName            = "/orderservice.Order/CancelOrderStream"
 	Order_WashTrade_FullMethodName                    = "/orderservice.Order/WashTrade"
 	Order_GetMarket_FullMethodName                    = "/orderservice.Order/GetMarket"
@@ -91,6 +92,8 @@ type OrderClient interface {
 	OpenPositionStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[OpenPositionRequest, PlaceOrderResponse], error)
 	ClosePositionStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ClosePositionRequest, PlaceOrderResponse], error)
 	CancelOrder(ctx context.Context, in *CancelOrderRequest, opts ...grpc.CallOption) (*CancelOrderResponse, error)
+	// Explicit same-fund, same-symbol order IDs; never an implicit cancel-all.
+	BatchCancel(ctx context.Context, in *BatchCancelRequest, opts ...grpc.CallOption) (*BatchCancelResponse, error)
 	CancelOrderStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[CancelOrderRequest, CancelOrderResponse], error)
 	// / Synthetic trade for **market-data only** (k-line + recent trades). Publishes JSON on NATS
 	// / `md.wash_deals.{symbol}` — same shape as matching-engine `DealEvent`. order-service does **not**
@@ -393,6 +396,16 @@ func (c *orderClient) CancelOrder(ctx context.Context, in *CancelOrderRequest, o
 	return out, nil
 }
 
+func (c *orderClient) BatchCancel(ctx context.Context, in *BatchCancelRequest, opts ...grpc.CallOption) (*BatchCancelResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BatchCancelResponse)
+	err := c.cc.Invoke(ctx, Order_BatchCancel_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *orderClient) CancelOrderStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[CancelOrderRequest, CancelOrderResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &Order_ServiceDesc.Streams[6], Order_CancelOrderStream_FullMethodName, cOpts...)
@@ -522,6 +535,8 @@ type OrderServer interface {
 	OpenPositionStream(grpc.BidiStreamingServer[OpenPositionRequest, PlaceOrderResponse]) error
 	ClosePositionStream(grpc.BidiStreamingServer[ClosePositionRequest, PlaceOrderResponse]) error
 	CancelOrder(context.Context, *CancelOrderRequest) (*CancelOrderResponse, error)
+	// Explicit same-fund, same-symbol order IDs; never an implicit cancel-all.
+	BatchCancel(context.Context, *BatchCancelRequest) (*BatchCancelResponse, error)
 	CancelOrderStream(grpc.BidiStreamingServer[CancelOrderRequest, CancelOrderResponse]) error
 	// / Synthetic trade for **market-data only** (k-line + recent trades). Publishes JSON on NATS
 	// / `md.wash_deals.{symbol}` — same shape as matching-engine `DealEvent`. order-service does **not**
@@ -623,6 +638,9 @@ func (UnimplementedOrderServer) ClosePositionStream(grpc.BidiStreamingServer[Clo
 }
 func (UnimplementedOrderServer) CancelOrder(context.Context, *CancelOrderRequest) (*CancelOrderResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CancelOrder not implemented")
+}
+func (UnimplementedOrderServer) BatchCancel(context.Context, *BatchCancelRequest) (*BatchCancelResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BatchCancel not implemented")
 }
 func (UnimplementedOrderServer) CancelOrderStream(grpc.BidiStreamingServer[CancelOrderRequest, CancelOrderResponse]) error {
 	return status.Error(codes.Unimplemented, "method CancelOrderStream not implemented")
@@ -1071,6 +1089,24 @@ func _Order_CancelOrder_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Order_BatchCancel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BatchCancelRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OrderServer).BatchCancel(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Order_BatchCancel_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OrderServer).BatchCancel(ctx, req.(*BatchCancelRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Order_CancelOrderStream_Handler(srv interface{}, stream grpc.ServerStream) error {
 	return srv.(OrderServer).CancelOrderStream(&grpc.GenericServerStream[CancelOrderRequest, CancelOrderResponse]{ServerStream: stream})
 }
@@ -1257,6 +1293,10 @@ var Order_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CancelOrder",
 			Handler:    _Order_CancelOrder_Handler,
+		},
+		{
+			MethodName: "BatchCancel",
+			Handler:    _Order_BatchCancel_Handler,
 		},
 		{
 			MethodName: "WashTrade",

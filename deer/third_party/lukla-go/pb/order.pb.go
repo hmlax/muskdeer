@@ -1387,6 +1387,290 @@ func (x *CancelOrderResponse) GetErrorCode() uint32 {
 	return 0
 }
 
+// Cancel an explicit set of 1..64 distinct, nonzero order IDs in one RPC.
+// Empty order_ids is invalid and never means cancel all orders.
+type BatchCancelRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	UserId int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// 0 selects the user's default fund; ownership is checked before admission.
+	FundId        int64    `protobuf:"varint,2,opt,name=fund_id,json=fundId,proto3" json:"fund_id,omitempty"`
+	Symbol        string   `protobuf:"bytes,3,opt,name=symbol,proto3" json:"symbol,omitempty"`
+	OrderIds      []uint64 `protobuf:"varint,4,rep,packed,name=order_ids,json=orderIds,proto3" json:"order_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchCancelRequest) Reset() {
+	*x = BatchCancelRequest{}
+	mi := &file_order_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchCancelRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchCancelRequest) ProtoMessage() {}
+
+func (x *BatchCancelRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchCancelRequest.ProtoReflect.Descriptor instead.
+func (*BatchCancelRequest) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *BatchCancelRequest) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
+}
+
+func (x *BatchCancelRequest) GetFundId() int64 {
+	if x != nil {
+		return x.FundId
+	}
+	return 0
+}
+
+func (x *BatchCancelRequest) GetSymbol() string {
+	if x != nil {
+		return x.Symbol
+	}
+	return ""
+}
+
+func (x *BatchCancelRequest) GetOrderIds() []uint64 {
+	if x != nil {
+		return x.OrderIds
+	}
+	return nil
+}
+
+type BatchCancelError struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	GrpcCode      int32                  `protobuf:"varint,1,opt,name=grpc_code,json=grpcCode,proto3" json:"grpc_code,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	ErrorCode     uint32                 `protobuf:"varint,3,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchCancelError) Reset() {
+	*x = BatchCancelError{}
+	mi := &file_order_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchCancelError) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchCancelError) ProtoMessage() {}
+
+func (x *BatchCancelError) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchCancelError.ProtoReflect.Descriptor instead.
+func (*BatchCancelError) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *BatchCancelError) GetGrpcCode() int32 {
+	if x != nil {
+		return x.GrpcCode
+	}
+	return 0
+}
+
+func (x *BatchCancelError) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *BatchCancelError) GetErrorCode() uint32 {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return 0
+}
+
+type BatchCancelResult struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Index   uint32                 `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
+	OrderId uint64                 `protobuf:"varint,2,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	// Types that are valid to be assigned to Result:
+	//
+	//	*BatchCancelResult_Response
+	//	*BatchCancelResult_Error
+	Result isBatchCancelResult_Result `protobuf_oneof:"result"`
+	// Matching/confirmation may have taken effect despite the failure. Reconcile
+	// the original order ID before deciding what to do; do not blindly replay.
+	OutcomeUnknown bool `protobuf:"varint,5,opt,name=outcome_unknown,json=outcomeUnknown,proto3" json:"outcome_unknown,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *BatchCancelResult) Reset() {
+	*x = BatchCancelResult{}
+	mi := &file_order_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchCancelResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchCancelResult) ProtoMessage() {}
+
+func (x *BatchCancelResult) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchCancelResult.ProtoReflect.Descriptor instead.
+func (*BatchCancelResult) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *BatchCancelResult) GetIndex() uint32 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+func (x *BatchCancelResult) GetOrderId() uint64 {
+	if x != nil {
+		return x.OrderId
+	}
+	return 0
+}
+
+func (x *BatchCancelResult) GetResult() isBatchCancelResult_Result {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *BatchCancelResult) GetResponse() *CancelOrderResponse {
+	if x != nil {
+		if x, ok := x.Result.(*BatchCancelResult_Response); ok {
+			return x.Response
+		}
+	}
+	return nil
+}
+
+func (x *BatchCancelResult) GetError() *BatchCancelError {
+	if x != nil {
+		if x, ok := x.Result.(*BatchCancelResult_Error); ok {
+			return x.Error
+		}
+	}
+	return nil
+}
+
+func (x *BatchCancelResult) GetOutcomeUnknown() bool {
+	if x != nil {
+		return x.OutcomeUnknown
+	}
+	return false
+}
+
+type isBatchCancelResult_Result interface {
+	isBatchCancelResult_Result()
+}
+
+type BatchCancelResult_Response struct {
+	Response *CancelOrderResponse `protobuf:"bytes,3,opt,name=response,proto3,oneof"`
+}
+
+type BatchCancelResult_Error struct {
+	Error *BatchCancelError `protobuf:"bytes,4,opt,name=error,proto3,oneof"`
+}
+
+func (*BatchCancelResult_Response) isBatchCancelResult_Result() {}
+
+func (*BatchCancelResult_Error) isBatchCancelResult_Result() {}
+
+type BatchCancelResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Exactly one result per input, returned in input order. Not atomic.
+	Results       []*BatchCancelResult `protobuf:"bytes,1,rep,name=results,proto3" json:"results,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchCancelResponse) Reset() {
+	*x = BatchCancelResponse{}
+	mi := &file_order_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchCancelResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchCancelResponse) ProtoMessage() {}
+
+func (x *BatchCancelResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchCancelResponse.ProtoReflect.Descriptor instead.
+func (*BatchCancelResponse) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *BatchCancelResponse) GetResults() []*BatchCancelResult {
+	if x != nil {
+		return x.Results
+	}
+	return nil
+}
+
 type ListOrdersRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	UserId int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
@@ -1403,7 +1687,7 @@ type ListOrdersRequest struct {
 
 func (x *ListOrdersRequest) Reset() {
 	*x = ListOrdersRequest{}
-	mi := &file_order_proto_msgTypes[12]
+	mi := &file_order_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1415,7 +1699,7 @@ func (x *ListOrdersRequest) String() string {
 func (*ListOrdersRequest) ProtoMessage() {}
 
 func (x *ListOrdersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[12]
+	mi := &file_order_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1428,7 +1712,7 @@ func (x *ListOrdersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrdersRequest.ProtoReflect.Descriptor instead.
 func (*ListOrdersRequest) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{12}
+	return file_order_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListOrdersRequest) GetUserId() int64 {
@@ -1489,7 +1773,7 @@ type OrderHistoryCursor struct {
 
 func (x *OrderHistoryCursor) Reset() {
 	*x = OrderHistoryCursor{}
-	mi := &file_order_proto_msgTypes[13]
+	mi := &file_order_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1501,7 +1785,7 @@ func (x *OrderHistoryCursor) String() string {
 func (*OrderHistoryCursor) ProtoMessage() {}
 
 func (x *OrderHistoryCursor) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[13]
+	mi := &file_order_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1514,7 +1798,7 @@ func (x *OrderHistoryCursor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrderHistoryCursor.ProtoReflect.Descriptor instead.
 func (*OrderHistoryCursor) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{13}
+	return file_order_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *OrderHistoryCursor) GetOrderId() uint64 {
@@ -1561,7 +1845,7 @@ type OrderRow struct {
 
 func (x *OrderRow) Reset() {
 	*x = OrderRow{}
-	mi := &file_order_proto_msgTypes[14]
+	mi := &file_order_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1573,7 +1857,7 @@ func (x *OrderRow) String() string {
 func (*OrderRow) ProtoMessage() {}
 
 func (x *OrderRow) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[14]
+	mi := &file_order_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1586,7 +1870,7 @@ func (x *OrderRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrderRow.ProtoReflect.Descriptor instead.
 func (*OrderRow) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{14}
+	return file_order_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *OrderRow) GetOrderId() uint64 {
@@ -1803,7 +2087,7 @@ type ListOrdersResponse struct {
 
 func (x *ListOrdersResponse) Reset() {
 	*x = ListOrdersResponse{}
-	mi := &file_order_proto_msgTypes[15]
+	mi := &file_order_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1815,7 +2099,7 @@ func (x *ListOrdersResponse) String() string {
 func (*ListOrdersResponse) ProtoMessage() {}
 
 func (x *ListOrdersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[15]
+	mi := &file_order_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1828,7 +2112,7 @@ func (x *ListOrdersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrdersResponse.ProtoReflect.Descriptor instead.
 func (*ListOrdersResponse) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{15}
+	return file_order_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListOrdersResponse) GetOrders() []*OrderRow {
@@ -1865,7 +2149,7 @@ type ListDealsRequest struct {
 
 func (x *ListDealsRequest) Reset() {
 	*x = ListDealsRequest{}
-	mi := &file_order_proto_msgTypes[16]
+	mi := &file_order_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1877,7 +2161,7 @@ func (x *ListDealsRequest) String() string {
 func (*ListDealsRequest) ProtoMessage() {}
 
 func (x *ListDealsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[16]
+	mi := &file_order_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1890,7 +2174,7 @@ func (x *ListDealsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDealsRequest.ProtoReflect.Descriptor instead.
 func (*ListDealsRequest) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{16}
+	return file_order_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListDealsRequest) GetUserId() int64 {
@@ -1957,7 +2241,7 @@ type DealRow struct {
 
 func (x *DealRow) Reset() {
 	*x = DealRow{}
-	mi := &file_order_proto_msgTypes[17]
+	mi := &file_order_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1969,7 +2253,7 @@ func (x *DealRow) String() string {
 func (*DealRow) ProtoMessage() {}
 
 func (x *DealRow) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[17]
+	mi := &file_order_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1982,7 +2266,7 @@ func (x *DealRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DealRow.ProtoReflect.Descriptor instead.
 func (*DealRow) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{17}
+	return file_order_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DealRow) GetTradeId() string {
@@ -2169,7 +2453,7 @@ type ListDealsResponse struct {
 
 func (x *ListDealsResponse) Reset() {
 	*x = ListDealsResponse{}
-	mi := &file_order_proto_msgTypes[18]
+	mi := &file_order_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2181,7 +2465,7 @@ func (x *ListDealsResponse) String() string {
 func (*ListDealsResponse) ProtoMessage() {}
 
 func (x *ListDealsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[18]
+	mi := &file_order_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2194,7 +2478,7 @@ func (x *ListDealsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDealsResponse.ProtoReflect.Descriptor instead.
 func (*ListDealsResponse) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{18}
+	return file_order_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListDealsResponse) GetDeals() []*DealRow {
@@ -2221,7 +2505,7 @@ type QueryOrderOutcomeRequest struct {
 
 func (x *QueryOrderOutcomeRequest) Reset() {
 	*x = QueryOrderOutcomeRequest{}
-	mi := &file_order_proto_msgTypes[19]
+	mi := &file_order_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2233,7 +2517,7 @@ func (x *QueryOrderOutcomeRequest) String() string {
 func (*QueryOrderOutcomeRequest) ProtoMessage() {}
 
 func (x *QueryOrderOutcomeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[19]
+	mi := &file_order_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2246,7 +2530,7 @@ func (x *QueryOrderOutcomeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryOrderOutcomeRequest.ProtoReflect.Descriptor instead.
 func (*QueryOrderOutcomeRequest) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{19}
+	return file_order_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *QueryOrderOutcomeRequest) GetUserId() int64 {
@@ -2323,7 +2607,7 @@ type OrderAdmissionEvidence struct {
 
 func (x *OrderAdmissionEvidence) Reset() {
 	*x = OrderAdmissionEvidence{}
-	mi := &file_order_proto_msgTypes[20]
+	mi := &file_order_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2335,7 +2619,7 @@ func (x *OrderAdmissionEvidence) String() string {
 func (*OrderAdmissionEvidence) ProtoMessage() {}
 
 func (x *OrderAdmissionEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[20]
+	mi := &file_order_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2348,7 +2632,7 @@ func (x *OrderAdmissionEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrderAdmissionEvidence.ProtoReflect.Descriptor instead.
 func (*OrderAdmissionEvidence) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{20}
+	return file_order_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *OrderAdmissionEvidence) GetAttemptId() string {
@@ -2437,7 +2721,7 @@ type QueryOrderOutcomeResponse struct {
 
 func (x *QueryOrderOutcomeResponse) Reset() {
 	*x = QueryOrderOutcomeResponse{}
-	mi := &file_order_proto_msgTypes[21]
+	mi := &file_order_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2449,7 +2733,7 @@ func (x *QueryOrderOutcomeResponse) String() string {
 func (*QueryOrderOutcomeResponse) ProtoMessage() {}
 
 func (x *QueryOrderOutcomeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[21]
+	mi := &file_order_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2462,7 +2746,7 @@ func (x *QueryOrderOutcomeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryOrderOutcomeResponse.ProtoReflect.Descriptor instead.
 func (*QueryOrderOutcomeResponse) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{21}
+	return file_order_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *QueryOrderOutcomeResponse) GetAttempts() []*OrderAdmissionEvidence {
@@ -2524,7 +2808,7 @@ type TradingSnapshotRequest struct {
 
 func (x *TradingSnapshotRequest) Reset() {
 	*x = TradingSnapshotRequest{}
-	mi := &file_order_proto_msgTypes[22]
+	mi := &file_order_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2536,7 +2820,7 @@ func (x *TradingSnapshotRequest) String() string {
 func (*TradingSnapshotRequest) ProtoMessage() {}
 
 func (x *TradingSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[22]
+	mi := &file_order_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2549,7 +2833,7 @@ func (x *TradingSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TradingSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*TradingSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{22}
+	return file_order_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TradingSnapshotRequest) GetUserId() int64 {
@@ -2578,7 +2862,7 @@ type TradingSnapshotResponse struct {
 
 func (x *TradingSnapshotResponse) Reset() {
 	*x = TradingSnapshotResponse{}
-	mi := &file_order_proto_msgTypes[23]
+	mi := &file_order_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2590,7 +2874,7 @@ func (x *TradingSnapshotResponse) String() string {
 func (*TradingSnapshotResponse) ProtoMessage() {}
 
 func (x *TradingSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[23]
+	mi := &file_order_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2603,7 +2887,7 @@ func (x *TradingSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TradingSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*TradingSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{23}
+	return file_order_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TradingSnapshotResponse) GetOrders() []*OrderRow {
@@ -2661,7 +2945,7 @@ type PositionRowSnapshot struct {
 
 func (x *PositionRowSnapshot) Reset() {
 	*x = PositionRowSnapshot{}
-	mi := &file_order_proto_msgTypes[24]
+	mi := &file_order_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2673,7 +2957,7 @@ func (x *PositionRowSnapshot) String() string {
 func (*PositionRowSnapshot) ProtoMessage() {}
 
 func (x *PositionRowSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[24]
+	mi := &file_order_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2686,7 +2970,7 @@ func (x *PositionRowSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PositionRowSnapshot.ProtoReflect.Descriptor instead.
 func (*PositionRowSnapshot) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{24}
+	return file_order_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PositionRowSnapshot) GetUserId() int64 {
@@ -2834,7 +3118,7 @@ type PublishConditionNotificationRequest struct {
 
 func (x *PublishConditionNotificationRequest) Reset() {
 	*x = PublishConditionNotificationRequest{}
-	mi := &file_order_proto_msgTypes[25]
+	mi := &file_order_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2846,7 +3130,7 @@ func (x *PublishConditionNotificationRequest) String() string {
 func (*PublishConditionNotificationRequest) ProtoMessage() {}
 
 func (x *PublishConditionNotificationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[25]
+	mi := &file_order_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2859,7 +3143,7 @@ func (x *PublishConditionNotificationRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use PublishConditionNotificationRequest.ProtoReflect.Descriptor instead.
 func (*PublishConditionNotificationRequest) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{25}
+	return file_order_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PublishConditionNotificationRequest) GetNotificationId() string {
@@ -2949,7 +3233,7 @@ type PublishConditionNotificationResponse struct {
 
 func (x *PublishConditionNotificationResponse) Reset() {
 	*x = PublishConditionNotificationResponse{}
-	mi := &file_order_proto_msgTypes[26]
+	mi := &file_order_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2961,7 +3245,7 @@ func (x *PublishConditionNotificationResponse) String() string {
 func (*PublishConditionNotificationResponse) ProtoMessage() {}
 
 func (x *PublishConditionNotificationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[26]
+	mi := &file_order_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2974,7 +3258,7 @@ func (x *PublishConditionNotificationResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use PublishConditionNotificationResponse.ProtoReflect.Descriptor instead.
 func (*PublishConditionNotificationResponse) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{26}
+	return file_order_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *PublishConditionNotificationResponse) GetNotificationId() string {
@@ -3004,7 +3288,7 @@ type ListConditionNotificationsRequest struct {
 
 func (x *ListConditionNotificationsRequest) Reset() {
 	*x = ListConditionNotificationsRequest{}
-	mi := &file_order_proto_msgTypes[27]
+	mi := &file_order_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3016,7 +3300,7 @@ func (x *ListConditionNotificationsRequest) String() string {
 func (*ListConditionNotificationsRequest) ProtoMessage() {}
 
 func (x *ListConditionNotificationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[27]
+	mi := &file_order_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3029,7 +3313,7 @@ func (x *ListConditionNotificationsRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListConditionNotificationsRequest.ProtoReflect.Descriptor instead.
 func (*ListConditionNotificationsRequest) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{27}
+	return file_order_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListConditionNotificationsRequest) GetUserId() int64 {
@@ -3072,7 +3356,7 @@ type ConditionNotificationRecord struct {
 
 func (x *ConditionNotificationRecord) Reset() {
 	*x = ConditionNotificationRecord{}
-	mi := &file_order_proto_msgTypes[28]
+	mi := &file_order_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3084,7 +3368,7 @@ func (x *ConditionNotificationRecord) String() string {
 func (*ConditionNotificationRecord) ProtoMessage() {}
 
 func (x *ConditionNotificationRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[28]
+	mi := &file_order_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3097,7 +3381,7 @@ func (x *ConditionNotificationRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConditionNotificationRecord.ProtoReflect.Descriptor instead.
 func (*ConditionNotificationRecord) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{28}
+	return file_order_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ConditionNotificationRecord) GetFundSequence() uint64 {
@@ -3139,7 +3423,7 @@ type ListConditionNotificationsResponse struct {
 
 func (x *ListConditionNotificationsResponse) Reset() {
 	*x = ListConditionNotificationsResponse{}
-	mi := &file_order_proto_msgTypes[29]
+	mi := &file_order_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3151,7 +3435,7 @@ func (x *ListConditionNotificationsResponse) String() string {
 func (*ListConditionNotificationsResponse) ProtoMessage() {}
 
 func (x *ListConditionNotificationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[29]
+	mi := &file_order_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3164,7 +3448,7 @@ func (x *ListConditionNotificationsResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ListConditionNotificationsResponse.ProtoReflect.Descriptor instead.
 func (*ListConditionNotificationsResponse) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{29}
+	return file_order_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListConditionNotificationsResponse) GetNotifications() []*ConditionNotificationRecord {
@@ -3348,7 +3632,26 @@ const file_order_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x1d\n" +
 	"\n" +
-	"error_code\x18\x03 \x01(\rR\terrorCode\"\xf7\x01\n" +
+	"error_code\x18\x03 \x01(\rR\terrorCode\"{\n" +
+	"\x12BatchCancelRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
+	"\afund_id\x18\x02 \x01(\x03R\x06fundId\x12\x16\n" +
+	"\x06symbol\x18\x03 \x01(\tR\x06symbol\x12\x1b\n" +
+	"\torder_ids\x18\x04 \x03(\x04R\borderIds\"h\n" +
+	"\x10BatchCancelError\x12\x1b\n" +
+	"\tgrpc_code\x18\x01 \x01(\x05R\bgrpcCode\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\x03 \x01(\rR\terrorCode\"\xf0\x01\n" +
+	"\x11BatchCancelResult\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\rR\x05index\x12\x19\n" +
+	"\border_id\x18\x02 \x01(\x04R\aorderId\x12?\n" +
+	"\bresponse\x18\x03 \x01(\v2!.orderservice.CancelOrderResponseH\x00R\bresponse\x126\n" +
+	"\x05error\x18\x04 \x01(\v2\x1e.orderservice.BatchCancelErrorH\x00R\x05error\x12'\n" +
+	"\x0foutcome_unknown\x18\x05 \x01(\bR\x0eoutcomeUnknownB\b\n" +
+	"\x06result\"P\n" +
+	"\x13BatchCancelResponse\x129\n" +
+	"\aresults\x18\x01 \x03(\v2\x1f.orderservice.BatchCancelResultR\aresults\"\xf7\x01\n" +
 	"\x11ListOrdersRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x17\n" +
 	"\afund_id\x18\x02 \x01(\x03R\x06fundId\x12\x16\n" +
@@ -3553,7 +3856,7 @@ func file_order_proto_rawDescGZIP() []byte {
 }
 
 var file_order_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_order_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_order_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_order_proto_goTypes = []any{
 	(ConditionTriggerResult)(0),                  // 0: orderservice.ConditionTriggerResult
 	(*OpenPositionRequest)(nil),                  // 1: orderservice.OpenPositionRequest
@@ -3568,81 +3871,88 @@ var file_order_proto_goTypes = []any{
 	(*PlaceOrderResponse)(nil),                   // 10: orderservice.PlaceOrderResponse
 	(*CancelOrderRequest)(nil),                   // 11: orderservice.CancelOrderRequest
 	(*CancelOrderResponse)(nil),                  // 12: orderservice.CancelOrderResponse
-	(*ListOrdersRequest)(nil),                    // 13: orderservice.ListOrdersRequest
-	(*OrderHistoryCursor)(nil),                   // 14: orderservice.OrderHistoryCursor
-	(*OrderRow)(nil),                             // 15: orderservice.OrderRow
-	(*ListOrdersResponse)(nil),                   // 16: orderservice.ListOrdersResponse
-	(*ListDealsRequest)(nil),                     // 17: orderservice.ListDealsRequest
-	(*DealRow)(nil),                              // 18: orderservice.DealRow
-	(*ListDealsResponse)(nil),                    // 19: orderservice.ListDealsResponse
-	(*QueryOrderOutcomeRequest)(nil),             // 20: orderservice.QueryOrderOutcomeRequest
-	(*OrderAdmissionEvidence)(nil),               // 21: orderservice.OrderAdmissionEvidence
-	(*QueryOrderOutcomeResponse)(nil),            // 22: orderservice.QueryOrderOutcomeResponse
-	(*TradingSnapshotRequest)(nil),               // 23: orderservice.TradingSnapshotRequest
-	(*TradingSnapshotResponse)(nil),              // 24: orderservice.TradingSnapshotResponse
-	(*PositionRowSnapshot)(nil),                  // 25: orderservice.PositionRowSnapshot
-	(*PublishConditionNotificationRequest)(nil),  // 26: orderservice.PublishConditionNotificationRequest
-	(*PublishConditionNotificationResponse)(nil), // 27: orderservice.PublishConditionNotificationResponse
-	(*ListConditionNotificationsRequest)(nil),    // 28: orderservice.ListConditionNotificationsRequest
-	(*ConditionNotificationRecord)(nil),          // 29: orderservice.ConditionNotificationRecord
-	(*ListConditionNotificationsResponse)(nil),   // 30: orderservice.ListConditionNotificationsResponse
-	(Side)(0),            // 31: orderservice.Side
-	(OrderKind)(0),       // 32: orderservice.OrderKind
-	(TimeInForce)(0),     // 33: orderservice.TimeInForce
-	(PositionType)(0),    // 34: orderservice.PositionType
-	(OrderExtraType)(0),  // 35: orderservice.OrderExtraType
-	(OrderCancelType)(0), // 36: orderservice.OrderCancelType
-	(*MarginRatio)(nil),  // 37: orderservice.MarginRatio
+	(*BatchCancelRequest)(nil),                   // 13: orderservice.BatchCancelRequest
+	(*BatchCancelError)(nil),                     // 14: orderservice.BatchCancelError
+	(*BatchCancelResult)(nil),                    // 15: orderservice.BatchCancelResult
+	(*BatchCancelResponse)(nil),                  // 16: orderservice.BatchCancelResponse
+	(*ListOrdersRequest)(nil),                    // 17: orderservice.ListOrdersRequest
+	(*OrderHistoryCursor)(nil),                   // 18: orderservice.OrderHistoryCursor
+	(*OrderRow)(nil),                             // 19: orderservice.OrderRow
+	(*ListOrdersResponse)(nil),                   // 20: orderservice.ListOrdersResponse
+	(*ListDealsRequest)(nil),                     // 21: orderservice.ListDealsRequest
+	(*DealRow)(nil),                              // 22: orderservice.DealRow
+	(*ListDealsResponse)(nil),                    // 23: orderservice.ListDealsResponse
+	(*QueryOrderOutcomeRequest)(nil),             // 24: orderservice.QueryOrderOutcomeRequest
+	(*OrderAdmissionEvidence)(nil),               // 25: orderservice.OrderAdmissionEvidence
+	(*QueryOrderOutcomeResponse)(nil),            // 26: orderservice.QueryOrderOutcomeResponse
+	(*TradingSnapshotRequest)(nil),               // 27: orderservice.TradingSnapshotRequest
+	(*TradingSnapshotResponse)(nil),              // 28: orderservice.TradingSnapshotResponse
+	(*PositionRowSnapshot)(nil),                  // 29: orderservice.PositionRowSnapshot
+	(*PublishConditionNotificationRequest)(nil),  // 30: orderservice.PublishConditionNotificationRequest
+	(*PublishConditionNotificationResponse)(nil), // 31: orderservice.PublishConditionNotificationResponse
+	(*ListConditionNotificationsRequest)(nil),    // 32: orderservice.ListConditionNotificationsRequest
+	(*ConditionNotificationRecord)(nil),          // 33: orderservice.ConditionNotificationRecord
+	(*ListConditionNotificationsResponse)(nil),   // 34: orderservice.ListConditionNotificationsResponse
+	(Side)(0),            // 35: orderservice.Side
+	(OrderKind)(0),       // 36: orderservice.OrderKind
+	(TimeInForce)(0),     // 37: orderservice.TimeInForce
+	(PositionType)(0),    // 38: orderservice.PositionType
+	(OrderExtraType)(0),  // 39: orderservice.OrderExtraType
+	(OrderCancelType)(0), // 40: orderservice.OrderCancelType
+	(*MarginRatio)(nil),  // 41: orderservice.MarginRatio
 }
 var file_order_proto_depIdxs = []int32{
-	31, // 0: orderservice.OpenPositionRequest.side:type_name -> orderservice.Side
-	32, // 1: orderservice.OpenPositionRequest.order_kind:type_name -> orderservice.OrderKind
-	33, // 2: orderservice.OpenPositionRequest.time_in_force:type_name -> orderservice.TimeInForce
-	34, // 3: orderservice.OpenPositionRequest.position_type:type_name -> orderservice.PositionType
-	35, // 4: orderservice.OpenPositionRequest.extra_type:type_name -> orderservice.OrderExtraType
-	31, // 5: orderservice.PlaceRequest.side:type_name -> orderservice.Side
-	32, // 6: orderservice.PlaceRequest.order_kind:type_name -> orderservice.OrderKind
-	33, // 7: orderservice.PlaceRequest.time_in_force:type_name -> orderservice.TimeInForce
-	34, // 8: orderservice.PlaceRequest.position_type:type_name -> orderservice.PositionType
-	35, // 9: orderservice.PlaceRequest.extra_type:type_name -> orderservice.OrderExtraType
-	31, // 10: orderservice.BatchPlaceRequest.side:type_name -> orderservice.Side
-	34, // 11: orderservice.BatchPlaceRequest.position_type:type_name -> orderservice.PositionType
+	35, // 0: orderservice.OpenPositionRequest.side:type_name -> orderservice.Side
+	36, // 1: orderservice.OpenPositionRequest.order_kind:type_name -> orderservice.OrderKind
+	37, // 2: orderservice.OpenPositionRequest.time_in_force:type_name -> orderservice.TimeInForce
+	38, // 3: orderservice.OpenPositionRequest.position_type:type_name -> orderservice.PositionType
+	39, // 4: orderservice.OpenPositionRequest.extra_type:type_name -> orderservice.OrderExtraType
+	35, // 5: orderservice.PlaceRequest.side:type_name -> orderservice.Side
+	36, // 6: orderservice.PlaceRequest.order_kind:type_name -> orderservice.OrderKind
+	37, // 7: orderservice.PlaceRequest.time_in_force:type_name -> orderservice.TimeInForce
+	38, // 8: orderservice.PlaceRequest.position_type:type_name -> orderservice.PositionType
+	39, // 9: orderservice.PlaceRequest.extra_type:type_name -> orderservice.OrderExtraType
+	35, // 10: orderservice.BatchPlaceRequest.side:type_name -> orderservice.Side
+	38, // 11: orderservice.BatchPlaceRequest.position_type:type_name -> orderservice.PositionType
 	4,  // 12: orderservice.BatchPlaceRequest.orders:type_name -> orderservice.BatchPlaceOrder
-	32, // 13: orderservice.BatchPlaceOrder.order_kind:type_name -> orderservice.OrderKind
-	33, // 14: orderservice.BatchPlaceOrder.time_in_force:type_name -> orderservice.TimeInForce
-	35, // 15: orderservice.BatchPlaceOrder.extra_type:type_name -> orderservice.OrderExtraType
+	36, // 13: orderservice.BatchPlaceOrder.order_kind:type_name -> orderservice.OrderKind
+	37, // 14: orderservice.BatchPlaceOrder.time_in_force:type_name -> orderservice.TimeInForce
+	39, // 15: orderservice.BatchPlaceOrder.extra_type:type_name -> orderservice.OrderExtraType
 	10, // 16: orderservice.BatchPlaceResult.response:type_name -> orderservice.PlaceOrderResponse
 	5,  // 17: orderservice.BatchPlaceResult.error:type_name -> orderservice.BatchPlaceError
 	6,  // 18: orderservice.BatchPlaceResponse.results:type_name -> orderservice.BatchPlaceResult
-	32, // 19: orderservice.ClosePositionRequest.order_kind:type_name -> orderservice.OrderKind
-	33, // 20: orderservice.ClosePositionRequest.time_in_force:type_name -> orderservice.TimeInForce
-	35, // 21: orderservice.ClosePositionRequest.extra_type:type_name -> orderservice.OrderExtraType
+	36, // 19: orderservice.ClosePositionRequest.order_kind:type_name -> orderservice.OrderKind
+	37, // 20: orderservice.ClosePositionRequest.time_in_force:type_name -> orderservice.TimeInForce
+	39, // 21: orderservice.ClosePositionRequest.extra_type:type_name -> orderservice.OrderExtraType
 	9,  // 22: orderservice.PlaceOrderResponse.deals:type_name -> orderservice.Deal
-	14, // 23: orderservice.ListOrdersRequest.before:type_name -> orderservice.OrderHistoryCursor
-	31, // 24: orderservice.OrderRow.side:type_name -> orderservice.Side
-	34, // 25: orderservice.OrderRow.position_type:type_name -> orderservice.PositionType
-	35, // 26: orderservice.OrderRow.extra_type:type_name -> orderservice.OrderExtraType
-	36, // 27: orderservice.OrderRow.cancel_type:type_name -> orderservice.OrderCancelType
-	37, // 28: orderservice.OrderRow.margin_ratio:type_name -> orderservice.MarginRatio
-	15, // 29: orderservice.ListOrdersResponse.orders:type_name -> orderservice.OrderRow
-	14, // 30: orderservice.ListOrdersResponse.next:type_name -> orderservice.OrderHistoryCursor
-	18, // 31: orderservice.ListDealsResponse.deals:type_name -> orderservice.DealRow
-	14, // 32: orderservice.QueryOrderOutcomeRequest.orders_before:type_name -> orderservice.OrderHistoryCursor
-	10, // 33: orderservice.OrderAdmissionEvidence.response:type_name -> orderservice.PlaceOrderResponse
-	21, // 34: orderservice.QueryOrderOutcomeResponse.attempts:type_name -> orderservice.OrderAdmissionEvidence
-	15, // 35: orderservice.QueryOrderOutcomeResponse.orders:type_name -> orderservice.OrderRow
-	14, // 36: orderservice.QueryOrderOutcomeResponse.orders_next:type_name -> orderservice.OrderHistoryCursor
-	15, // 37: orderservice.TradingSnapshotResponse.orders:type_name -> orderservice.OrderRow
-	25, // 38: orderservice.TradingSnapshotResponse.positions:type_name -> orderservice.PositionRowSnapshot
-	37, // 39: orderservice.PositionRowSnapshot.margin_ratio:type_name -> orderservice.MarginRatio
-	0,  // 40: orderservice.PublishConditionNotificationRequest.result:type_name -> orderservice.ConditionTriggerResult
-	26, // 41: orderservice.ConditionNotificationRecord.notification:type_name -> orderservice.PublishConditionNotificationRequest
-	29, // 42: orderservice.ListConditionNotificationsResponse.notifications:type_name -> orderservice.ConditionNotificationRecord
-	43, // [43:43] is the sub-list for method output_type
-	43, // [43:43] is the sub-list for method input_type
-	43, // [43:43] is the sub-list for extension type_name
-	43, // [43:43] is the sub-list for extension extendee
-	0,  // [0:43] is the sub-list for field type_name
+	12, // 23: orderservice.BatchCancelResult.response:type_name -> orderservice.CancelOrderResponse
+	14, // 24: orderservice.BatchCancelResult.error:type_name -> orderservice.BatchCancelError
+	15, // 25: orderservice.BatchCancelResponse.results:type_name -> orderservice.BatchCancelResult
+	18, // 26: orderservice.ListOrdersRequest.before:type_name -> orderservice.OrderHistoryCursor
+	35, // 27: orderservice.OrderRow.side:type_name -> orderservice.Side
+	38, // 28: orderservice.OrderRow.position_type:type_name -> orderservice.PositionType
+	39, // 29: orderservice.OrderRow.extra_type:type_name -> orderservice.OrderExtraType
+	40, // 30: orderservice.OrderRow.cancel_type:type_name -> orderservice.OrderCancelType
+	41, // 31: orderservice.OrderRow.margin_ratio:type_name -> orderservice.MarginRatio
+	19, // 32: orderservice.ListOrdersResponse.orders:type_name -> orderservice.OrderRow
+	18, // 33: orderservice.ListOrdersResponse.next:type_name -> orderservice.OrderHistoryCursor
+	22, // 34: orderservice.ListDealsResponse.deals:type_name -> orderservice.DealRow
+	18, // 35: orderservice.QueryOrderOutcomeRequest.orders_before:type_name -> orderservice.OrderHistoryCursor
+	10, // 36: orderservice.OrderAdmissionEvidence.response:type_name -> orderservice.PlaceOrderResponse
+	25, // 37: orderservice.QueryOrderOutcomeResponse.attempts:type_name -> orderservice.OrderAdmissionEvidence
+	19, // 38: orderservice.QueryOrderOutcomeResponse.orders:type_name -> orderservice.OrderRow
+	18, // 39: orderservice.QueryOrderOutcomeResponse.orders_next:type_name -> orderservice.OrderHistoryCursor
+	19, // 40: orderservice.TradingSnapshotResponse.orders:type_name -> orderservice.OrderRow
+	29, // 41: orderservice.TradingSnapshotResponse.positions:type_name -> orderservice.PositionRowSnapshot
+	41, // 42: orderservice.PositionRowSnapshot.margin_ratio:type_name -> orderservice.MarginRatio
+	0,  // 43: orderservice.PublishConditionNotificationRequest.result:type_name -> orderservice.ConditionTriggerResult
+	30, // 44: orderservice.ConditionNotificationRecord.notification:type_name -> orderservice.PublishConditionNotificationRequest
+	33, // 45: orderservice.ListConditionNotificationsResponse.notifications:type_name -> orderservice.ConditionNotificationRecord
+	46, // [46:46] is the sub-list for method output_type
+	46, // [46:46] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_order_proto_init() }
@@ -3659,14 +3969,18 @@ func file_order_proto_init() {
 		(*BatchPlaceResult_Error)(nil),
 	}
 	file_order_proto_msgTypes[7].OneofWrappers = []any{}
-	file_order_proto_msgTypes[12].OneofWrappers = []any{}
+	file_order_proto_msgTypes[14].OneofWrappers = []any{
+		(*BatchCancelResult_Response)(nil),
+		(*BatchCancelResult_Error)(nil),
+	}
+	file_order_proto_msgTypes[16].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_order_proto_rawDesc), len(file_order_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   30,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
