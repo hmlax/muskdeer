@@ -12,6 +12,17 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-07 运行中修改铺单参数与迁移0008
+
+按用户确认停止四核心、执行迁移0008并配套更新四核心与商户前端；平台前端、admin、operator及基础设施不变，bd未升级。源码提交ae5aff7a75ed67a891b15dd3acc3b4b34576172a，主目录脏源码摘要`fe3a55539ce621de7ab76bf8b9c48148e9c2ddc801e89e70137c01a6c8192041`（保留用户未提交修改；与12-05 execution构建相比，除本次文件外仅已提交文档不同），镜像标签`live-maker-20261207-ae5aff7a75ed-wip-fe3a55539ce6`。market/portfolio此前分别为12-05与11-30构建，因启动检查8条账本必须一并更新，故同时带入其间已提交改动。
+
+- 发布前：完整业务库备份239790160字节（141项目录可读）；只读快照记录触发器函数摘要、7条账本、实例/参数/历史/账户摘要。账本1–7校验和与本地内嵌SQL一致，无有效执行租约，触发器函数及账本属主即execution数据库角色。
+- 五个镜像打成一个归档（269548947字节）传输，SHA256一致，各镜像层与源码摘要标签逐一一致。Compose渲染只改13行（四核心image/VERSION/BUILD、merchant-ui image）。
+- 切换（UTC）：02:16:33停止四核心（4秒）；02:16:37以新execution镜像一次性容器运行`instanceupgrade`，输出升级并校验成功；新四核心02:16:43–02:16:54启动并healthy，交易中断约21秒。远程脚本经stdin传入时`docker-compose run`读走了后续命令，故启动改为随即单独执行（相差约6秒）。
+- 发布后：账本第8条`0008_live_maker_parameters.sql`校验和`177b357b…`与本地一致，触发器函数摘要改变；实例启停/修订/控制版本合计、参数、938条历史及账户政策摘要与发布前完全一致。四核心重启0次。merchant-ui于02:19:42更新，HTTP 200，新包含运行中编辑提示和“盘口数量倍数（相对Binance）”。
+- 运行观察：发布后约1分钟内97个铺单品种`QUOTE_SEND_STATS`：撤单41694次99.05%确认（396次`receive_response`超时UNKNOWN、1次建流），BatchPlace 5699次调用/41486笔99.5%确认，与此前撤旧超时特征一致。strategy启动时91次targets阶段Unavailable（execution尚未就绪）；此后targets阶段无上游码的失败成批出现于02:17:40、02:24:00、02:30:10、02:30:50、02:32:10，与market约100品种`ws_decode STALE_EVENT`/REST超时及portfolio批量RECOVERING同一时刻，属源失效保护；其间observe步骤（读取当前铺单参数）没有失败。发布前未留存同时段strategy日志，无法比较频次。
+- 回滚：原四核心与merchant-ui镜像及`compose-before`保留在dw `.deploy/live-maker-20261207/`；旧核心镜像在8条账本上拒绝就绪，回滚须另行恢复触发器函数并删除第8条账本记录，不自动执行。私有材料位于本机`.cache/live-maker-20261207/`与dw同名目录。
+
 ## 2026-12-05 撤单分段统计与撤旧超时定位
 
 execution更新为`muskdeer-execution:send-stats-20261205-ae0bc189a5f2-wip-b1854c172f50`（10:22:19 UTC），其余服务不变；Compose仅execution三行变化、healthy、重启0次，不运行迁移，参数/启停/历史不变。镜像流式传到dw，归档sha256 `d1528a4d…`仅存dw私有目录`.deploy/send-stats-20261205`；两端RootFS 12层、顶层`a530ecd8…`一致。采样`sendstats`（10:22:43–10:25:17，150秒，日志+BTC/ETH/HYPE QuoteFlow）。实例参数`execution.operation_timeout_ms`=2000（本轮全部步骤共用）。
