@@ -621,6 +621,18 @@ func (r *Runtime) cancelOne(ctx context.Context, lease domain.LeaseToken, profil
 			return err
 		}
 		defer release()
+		if batch, ok := client.(gateway.QuoteCancelBatchClient); ok {
+			return r.dispatchQuoteCancelBatch(work, batch, []gateway.CancelRequest{
+				{
+					Scope: gateway.Scope{
+						UserID: profile.UserId,
+						FundID: profile.FundId,
+						Symbol: profile.Symbol,
+					},
+					OrderID: id,
+				},
+			}, []*commonv1.VenueOrder{order})[0]
+		}
 		markQuoteObservationDirty(work)
 		observed, observation := gateway.WithWashObservation(work)
 		err = client.CancelQuote(observed, CancelRequest{

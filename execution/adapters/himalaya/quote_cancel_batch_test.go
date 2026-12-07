@@ -121,6 +121,9 @@ func TestMakerBatchCancelKeepsConfirmedItemsAndRejectsUnsafeReceipts(t *testing.
 				},
 			}
 			got := cancelBatchClient(t, peer).CancelQuoteBatch(t.Context(), batchCancelRequests(3))
+			if len(got) != 3 {
+				t.Fatalf("lost per-item results: %d", len(got))
+			}
 			for i, err := range got {
 				unknown := kind != "reversed" && (i == 1 || kind == "foreign-index" || kind == "nil-row" && i == 0)
 				if unknown != errors.Is(err, domain.ErrOutcomeUnknown) || !unknown && err != nil || err != nil && strings.Contains(err.Error(), "secret") {
@@ -145,6 +148,9 @@ func TestMakerBatchCancelNeverReplaysTransportFailures(t *testing.T) {
 				failure: status.Error(code, "secret upstream text"),
 			}
 			got := cancelBatchClient(t, peer).CancelQuoteBatch(t.Context(), batchCancelRequests(3))
+			if len(got) != 3 {
+				t.Fatalf("lost per-item results: %d", len(got))
+			}
 			for _, err := range got {
 				if !errors.Is(err, domain.ErrOutcomeUnknown) {
 					t.Fatalf("transport error treated as final: %v", err)

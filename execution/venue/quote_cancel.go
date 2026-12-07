@@ -35,7 +35,7 @@ func (r *Runtime) cancelQuoteRetirements(ctx context.Context, cycle *quoteCycle,
 				return err
 			}
 		}
-		batch := remaining[:min(maximumQuoteWave, len(remaining))]
+		batch := remaining[:min(r.quoteCancellationWave(), len(remaining))]
 		remaining = remaining[len(batch):]
 		for _, order := range batch {
 			done[order.OrderId] = true
@@ -51,11 +51,12 @@ func (r *Runtime) cancelQuoteRetirements(ctx context.Context, cycle *quoteCycle,
 
 func (r *Runtime) cancelOrders(ctx context.Context, lease domain.LeaseToken, profile *common.VenueProfilePolicy, orders []*common.VenueOrder, result *pb.QuoteResult) error {
 	if r.directMaker() {
-		for cursor := 0; cursor < len(orders); cursor += maximumQuoteWave {
+		width := r.quoteCancellationWave()
+		for cursor := 0; cursor < len(orders); cursor += width {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := r.cancelQuoteWave(ctx, lease, profile, orders[cursor:min(cursor+maximumQuoteWave, len(orders))], result); err != nil {
+			if err := r.cancelQuoteWave(ctx, lease, profile, orders[cursor:min(cursor+width, len(orders))], result); err != nil {
 				return err
 			}
 		}
@@ -73,6 +74,9 @@ func (r *Runtime) cancelOrders(ctx context.Context, lease domain.LeaseToken, pro
 // Selection already assumes every cancellation succeeds. Concurrency changes
 // neither that worst-case floor nor the requirement for visible replacements.
 func (r *Runtime) cancelQuoteWave(ctx context.Context, lease domain.LeaseToken, profile *common.VenueProfilePolicy, orders []*common.VenueOrder, result *pb.QuoteResult) error {
+	if client, batching := r.quoteCancelBatchClient(); batching {
+		return r.cancelQuoteBatchWave(ctx, client, profile, orders, result)
+	}
 	for cursor := 0; cursor < len(orders); {
 		waiting := time.Now()
 		work, width, release, err := r.reserveQuoteWave(ctx, min(maximumQuoteWave, len(orders)-cursor), quoteOperationCancel, time.Time{})
