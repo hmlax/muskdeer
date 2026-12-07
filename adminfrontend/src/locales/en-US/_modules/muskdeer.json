@@ -179,6 +179,7 @@
   "makerCheckNotice": "Uses current source data and matching account observations to check quotation inputs and total budget. Live funds, exposure and execution risk checks still apply. Requested running does not indicate active orders.",
   "makerCheckPassed": "Current quotation inputs and total budget check passed",
   "makerBudgetInsufficient": "Target quotation notional exceeds the account limit; review the limit or strategy parameters",
+  "makerMarginInsufficient": "Available balance cannot hold the margin of two full quotation ladders (a new ladder is placed before the old one is cancelled); lower the depth or quantity fraction, or add funds, then retry",
   "makerSnapshotUnavailable": "A fresh matching account observation is unavailable; check again later",
   "makerSourceUnavailable": "The selected source has no fresh two-sided book",
   "makerTargetsInvalid": "Quotation parameters do not match current market rules",

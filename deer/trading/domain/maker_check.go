@@ -4,6 +4,7 @@ package domain
 const (
 	MakerReadyReason         = "MAKER_CHECK_PASSED"
 	MakerBudgetReason        = "MAKER_BUDGET_INSUFFICIENT"
+	MakerMarginReason        = "MAKER_MARGIN_INSUFFICIENT"
 	MakerSnapshotReason      = "MAKER_SNAPSHOT_UNAVAILABLE"
 	MakerSourceReason        = "MAKER_SOURCE_UNAVAILABLE"
 	MakerTargetsReason       = "MAKER_TARGETS_INVALID"
@@ -11,6 +12,7 @@ const (
 	MakerCheckExpiredReason  = "MAKER_CHECK_EXPIRED"
 	MakerReadyMessage        = "current quotation inputs and total notional check passed; execution risk checks still apply"
 	MakerBudgetMessage       = "target quotation notional exceeds the account limit; review the quotation check before starting"
+	MakerMarginMessage       = "available balance cannot hold the margin of two full quotation ladders; review the quotation check before starting"
 	MakerSnapshotMessage     = "a fresh matching account observation is required"
 	MakerSourceMessage       = "a fresh two-sided selected-source order book is required"
 	MakerTargetsMessage      = "quotation parameters do not match current market rules"
@@ -25,6 +27,8 @@ func StartPreconditionMessage(reason string) (string, bool) {
 		return AccountDisabledMessage, true
 	case MakerBudgetReason:
 		return MakerBudgetMessage, true
+	case MakerMarginReason:
+		return MakerMarginMessage, true
 	case MakerSnapshotReason:
 		return MakerSnapshotMessage, true
 	case MakerSourceReason:

@@ -7,6 +7,7 @@
 - strategy：每个控制刷新周期（原PollInterval）用`instanceconfig.CurrentMaker(id, revision)`读取当前四项参数（同时作为启停读取），下一次行情推送按新档数与倍数计算目标；启动加载的`Venue`策略本身不被改写。execution：每轮在预算读取后读一次当前`bridge_slots`，决定整梯替换容量（档数+max(过桥位,档数)）；停用或修订已换时沿用加载值，每波配置检查照常拒绝发送。直发铺单本就整梯替换，`replacement_fraction`对其无效果，只随参数保存。
 - 生效时间：档数与倍数至多一个控制刷新周期后进入下一次目标，`bridge_slots`下一轮生效。倍数仍须≤1，计划目标上限40笔，单笔/总额度、自成交、新鲜度、单一写入者及UNKNOWN不重发不变；账户额度与杠杆仍由交易账户政策即时生效。
 - 数据库：迁移0008（`deer/migrate/schemaformat/0008_live_maker_parameters.sql`）只替换`guard_instance_revision()`触发器函数，不改写任何行。parameters变化而revision不变时，仅当模板为market_maker、新旧均含`market_maker`对象且除`market_maker`外的参数完全相同才放行；其余参数变化仍须revision+1，身份不可变、`management_change`与控制版本检查保持。四核心启动检查账本须为8条，部署须先停止四核心、经`instanceupgrade`显式升级，再配套更新四核心镜像；旧镜像在升级后的库上拒绝就绪。
+- 保证金检查（2026-12-07追加）：启动与运行中修改的铺单检查在总额度之后再核对保证金。execution先铺新梯再撤旧，整梯替换时两套梯子同时占用保证金，且每笔新单须满足“名义/杠杆（18位向上取整）+名义×最差费率≤实时可用余额”。因此检查要求按新参数计算的整梯保证金成本×2不超过“账户快照可用余额+本实例自有挂单（按未成交量）占用的保证金成本”；其他实例挂单与持仓占用不计入。不满足时拒绝，原因`MAKER_MARGIN_INSUFFICIENT`，不写入、不改启停；快照缺可用余额、费率或挂单数值时按快照不可用拒绝。保证金成本公式由`domain.QuoteMarginCost`统一提供，execution下单校验与Console检查共用。起因：dw上SOL倍数由0.1改为0.5后，整梯只够挂一次，此后每轮补单在fill步骤报RISK_LIMIT、梯子不再跟价。
 
 ## Himalaya 批量下单（2026-12-05）
 

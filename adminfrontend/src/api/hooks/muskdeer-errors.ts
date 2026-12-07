@@ -8,6 +8,7 @@ export function makerCheckMessageKey(reason: unknown): string {
     case 'MAKER_CHECK_PASSED': return 'makerCheckPassed';
     case 'TRADING_ACCOUNT_DISABLED': return 'enableAccountBeforeStart';
     case 'MAKER_BUDGET_INSUFFICIENT': return 'makerBudgetInsufficient';
+    case 'MAKER_MARGIN_INSUFFICIENT': return 'makerMarginInsufficient';
     case 'MAKER_SNAPSHOT_UNAVAILABLE': return 'makerSnapshotUnavailable';
     case 'MAKER_SOURCE_UNAVAILABLE': return 'makerSourceUnavailable';
     case 'MAKER_TARGETS_INVALID': return 'makerTargetsInvalid';

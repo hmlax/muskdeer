@@ -1,5 +1,7 @@
 # Muskdeer — Codex 工作约定
 
+2026-12-07 用户同意铺单检查增加保证金校验：启动与运行中修改market_maker铺单参数时，Console检查除整梯名义不超过账户总额度外，还要求按新参数整梯保证金成本（名义/杠杆向上取整+名义×最差费率）的两倍不超过实时可用余额加本实例自有挂单占用的保证金成本（先铺新梯再撤旧需同时容纳两套梯子），不满足返回MAKER_MARGIN_INSUFFICIENT并拒绝写入；保证金成本公式由domain.QuoteMarginCost统一，execution下单校验共用且行为不变。管理后台实例列表“详情”（只读，muskdeer:instance:view）与“编辑”（muskdeer:instance:update）分为两个按钮。部署dw strategy、operator（放行新原因）与商户前端。见docs/DIRECT_MAKER_QUOTES.md。
+
 2026-12-07 用户要求铺单参数可在管理后台设置且修改后立即生效。market_maker实例的四项铺单参数（档数depth、相对Binance数量的倍数quantity_fraction、replacement_fraction、bridge_slots）运行中也可在商户后台修改：仅这四项变化时不递增修订、无需重启核心服务，控制版本CAS递增并追加完整参数历史；运行中修改须先按新参数通过与启动相同的铺单检查（当前源盘口与账户快照下整梯名义不超过账户总额度），不通过则拒绝且不写入。strategy在每个控制刷新周期（原PollInterval）读取当前参数，用于下一次目标计算；execution每轮读取当前bridge_slots；直发铺单本就整梯替换，replacement_fraction对其无效果。倍数仍须≤1，单笔/总额度、自成交、新鲜度、单一写入者及UNKNOWN不重发不变。执行参数（轮询间隔、操作期限、租约、杠杆快照）及身份/绑定仍须停止后修改、递增修订并重启加载；账户额度与杠杆仍由交易账户政策即时生效。数据库新增迁移0008只替换guard_instance_revision触发器函数（仅market_maker且除market_maker外参数完全相同时允许同修订改参数），不改写任何行；四核心启动检查8条账本，故部署须停止四核心、经instanceupgrade显式升级后配套更新四核心镜像。用户选择在dw业务库执行该迁移，bd不升级。本条替代2026-11-24运行中参数只读及2026-11-23其他策略参数须重启加载中关于这四项铺单参数的部分。仅部署dw四核心与管理前端。见docs/DIRECT_MAKER_QUOTES.md。
 
 2026-12-05 用户要求追查整梯一波后撤旧UNKNOWN上升：直发market_maker每实例每30秒输出一条QUOTE_SEND_STATS，分别对撤单与BatchPlace调用统计次数/笔数、结果（含失败时SDK阶段）、本进程发送池等待、SDK流建立（含连接并发流上限等待）、请求体发出后服务端往返及请求体发出时剩余期限（微秒分位数）。复用WashTrade的有界调用观察，不记录错误文本、请求体或凭据；仅诊断，不改变发送、名额、期限、重试或结果分类。仅部署dw execution。见docs/DIRECT_MAKER_QUOTES.md。

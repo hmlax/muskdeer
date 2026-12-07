@@ -164,8 +164,50 @@ func evaluateMaker(profile *common.VenueProfilePolicy, params *common.DepthMaker
 	if required.GreaterThan(maximum) {
 		return blockedMaker(result, domain.MakerBudgetReason, domain.MakerBudgetMessage)
 	}
+	covered, err := makerMarginCovered(profile, snapshot, required)
+	if err != nil {
+		return blockedMaker(result, domain.MakerSnapshotReason, domain.MakerSnapshotMessage)
+	}
+	if !covered {
+		return blockedMaker(result, domain.MakerMarginReason, domain.MakerMarginMessage)
+	}
 	result.CanStart, result.Reason, result.Message = true, domain.MakerReadyReason, domain.MakerReadyMessage
 	return result
+}
+
+// makerMarginCovered reports whether the fund can keep quoting this ladder.
+// Execution places a replacement ladder before it cancels the previous one,
+// so steady quoting holds two full ladders at once and every new order must
+// fit the live available balance. The instance's own resting orders count
+// toward the funds because replacing them releases their hold; other orders
+// and positions on the fund do not. A ladder that fits only once would quote
+// once and then fail every replacement with a risk limit.
+func makerMarginCovered(profile *common.VenueProfilePolicy, snapshot *common.VenueSnapshot, required decimal.Decimal) (bool, error) {
+	available, e1 := values.Value(snapshot.GetAvailable(), false, true)
+	fee, e2 := values.Value(snapshot.GetMarket().GetWorstFeeRate(), false, true)
+	if e1 != nil || e2 != nil {
+		return false, values.ErrInvalid
+	}
+	prefix := values.InstanceClientPrefix(profile)
+	resting := decimal.Zero
+	for _, order := range snapshot.Orders {
+		if !strings.HasPrefix(order.ClientId, prefix) {
+			continue
+		}
+		price, e1 := values.Value(order.Price, false, false)
+		quantity, e2 := values.Value(order.Quantity, false, false)
+		executed, e3 := values.Value(order.ExecutedQuantity, false, true)
+		if e1 != nil || e2 != nil || e3 != nil || executed.GreaterThan(quantity) {
+			return false, values.ErrInvalid
+		}
+		resting = resting.Add(price.Mul(quantity.Sub(executed)))
+	}
+	ladder, ok1 := domain.QuoteMarginCost(required, profile.Leverage, fee)
+	held, ok2 := domain.QuoteMarginCost(resting, profile.Leverage, fee)
+	if !ok1 || !ok2 {
+		return false, values.ErrInvalid
+	}
+	return !ladder.Add(ladder).GreaterThan(available.Add(held)), nil
 }
 
 func blockedMaker(result *pb.MakerCheck, reason, message string) *pb.MakerCheck {

@@ -58,15 +58,22 @@ func makerFixture() (*common.VenueProfilePolicy, *common.DepthMakerParameters, *
 			MinimumNotional: "1",
 			MaximumQuantity: "0",
 			MaximumLeverage: 10,
+			WorstFeeRate:    "0.0005",
 		},
 		Orders: []*common.VenueOrder{
 			{
-				ClientId: "deer_LINKUSDT_s213_1",
-				Side:     string(domain.SideBuy),
+				ClientId:         "deer_LINKUSDT_s213_1",
+				Side:             string(domain.SideBuy),
+				Price:            "12",
+				Quantity:         "2",
+				ExecutedQuantity: "1",
 			},
 			{
-				ClientId: "deer_LINKUSDT_s999_1",
-				Side:     string(domain.SideSell),
+				ClientId:         "deer_LINKUSDT_s999_1",
+				Side:             string(domain.SideSell),
+				Price:            "13",
+				Quantity:         "100",
+				ExecutedQuantity: "0",
 			},
 		},
 	}
@@ -105,6 +112,41 @@ func TestMakerCheckRejectsStaleForeignAndOneSidedInputs(t *testing.T) {
 		change(b, s)
 		if result := evaluateMaker(profile, params, b, s, now); result.CanStart {
 			t.Fatalf("invalid source or observation accepted: %v", result)
+		}
+	}
+}
+
+// The ladder here is 199.93 notional at 10x with a 0.0005 worst fee, so one
+// ladder holds 20.092965 and two hold 40.18593. The instance's own resting
+// order has 1 of 2 left at 12, holding 1.206 that replacement releases; the
+// other instance's order holds funds that this one cannot release.
+func TestMakerCheckRequiresAvailableMarginForTwoLadders(t *testing.T) {
+	profile, params, book, snapshot := makerFixture()
+	profile.MaximumNotional = "4200"
+	snapshot.Available = "38.97993"
+	if result := evaluateMaker(profile, params, book, snapshot, time.Now().UnixMilli()); !result.CanStart || result.TargetNotional != "199.93" {
+		t.Fatalf("exactly covered margin rejected: %v", result)
+	}
+	snapshot.Available = "38.97992"
+	if result := evaluateMaker(profile, params, book, snapshot, time.Now().UnixMilli()); result.CanStart || result.Reason != domain.MakerMarginReason {
+		t.Fatalf("ladder that cannot be replaced accepted: %v", result)
+	}
+	// A ladder that fits once but not twice is the stuck case: still refused.
+	snapshot.Available = "25"
+	if result := evaluateMaker(profile, params, book, snapshot, time.Now().UnixMilli()); result.CanStart || result.Reason != domain.MakerMarginReason {
+		t.Fatalf("single-ladder margin accepted: %v", result)
+	}
+	snapshot.Available = "38.97993"
+	for _, change := range []func(*common.VenueSnapshot){
+		func(s *common.VenueSnapshot) { s.Market.WorstFeeRate = "" },
+		func(s *common.VenueSnapshot) { s.Available = "" },
+		func(s *common.VenueSnapshot) { s.Orders[0].ExecutedQuantity = "3" },
+		func(s *common.VenueSnapshot) { s.Orders[0].Price = "" },
+	} {
+		s := proto.CloneOf(snapshot)
+		change(s)
+		if result := evaluateMaker(profile, params, book, s, time.Now().UnixMilli()); result.CanStart || result.Reason != domain.MakerSnapshotReason {
+			t.Fatalf("unreadable observation priced: %v", result)
 		}
 	}
 }

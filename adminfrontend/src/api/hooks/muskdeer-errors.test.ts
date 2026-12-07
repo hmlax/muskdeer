@@ -30,6 +30,7 @@ describe('trading account start precondition', () => {
 describe('maker check reasons', () => {
   it.each([
     ['MAKER_BUDGET_INSUFFICIENT', 'makerBudgetInsufficient'],
+    ['MAKER_MARGIN_INSUFFICIENT', 'makerMarginInsufficient'],
     ['MAKER_SOURCE_UNAVAILABLE', 'makerSourceUnavailable'],
     ['MAKER_SNAPSHOT_UNAVAILABLE', 'makerSnapshotUnavailable'],
     ['MAKER_CHECK_EXPIRED', 'makerCheckExpired'],

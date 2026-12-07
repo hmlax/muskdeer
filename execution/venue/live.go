@@ -95,11 +95,8 @@ func checkLiveBudget(budget *commonmodelv1.TradingAccountPolicy, request SubmitR
 	if e1 != nil || e2 != nil || e3 != nil || budget.Leverage != request.Leverage || request.Price.Mul(request.Quantity).GreaterThan(limit) {
 		return ErrRiskLimit
 	}
-	margin, remainder := total.QuoRem(decimal.NewFromInt(int64(request.Leverage)), 18)
-	if !remainder.IsZero() {
-		margin = margin.Add(decimal.New(1, -18))
-	}
-	if margin.Add(total.Mul(fee)).GreaterThan(available) {
+	cost, ok := domain.QuoteMarginCost(total, request.Leverage, fee)
+	if !ok || cost.GreaterThan(available) {
 		return ErrRiskLimit
 	}
 	return nil
