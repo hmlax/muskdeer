@@ -12,6 +12,18 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-07 全部运行参数运行中可改与迁移0009
+
+按用户选择（在dw业务库一并执行）停止四核心、执行迁移0009并配套更新四核心与商户前端；operator、admin、平台前端及基础设施不变，bd未升级。源码提交4e1af6ff6bcad5705c4e0a7b3c0070c6bd47d86a，主目录脏源码摘要`f5cbc9f24dfbe9e91baa4bd993938ee84c25beb0cc2adf19504e59ef870ae17b`（保留用户未提交修改），镜像标签`live-params-20261207-4e1af6ff6bca-wip-f5cbc9f24dfb`。execution同时带入已提交、此前未部署的保证金不足轮换退旧（28005b2）。
+
+- 发布前：业务库完整备份239790902字节（141项目录可读）；只读快照为8条账本（第8条校验和与本地一致）、无有效执行租约、98个铺单与99个WashTrade运行；100个WashTrade中98个参数含`run_id`，后台须合并回传表单未显示的已保存值。
+- 五个镜像打成一个归档（269597435字节）传输，SHA256一致，各镜像源码摘要标签一致；Compose只改13行（四核心image/VERSION/BUILD、merchant-ui image）。
+- 切换（UTC）：07:10:11停止四核心（4秒）；07:10:15以新execution镜像一次性容器运行`instanceupgrade`（加`-T`并将stdin置空，避免读走后续脚本），升级并校验成功；新四核心07:10:33全部healthy，交易中断约22秒。07:10:45更新merchant-ui，HTTP 200，新包含运行中编辑提示、不再含“先停止再编辑”。
+- 发布后：只读快照仅触发器函数摘要变化并新增第9条账本`0009_live_instance_parameters.sql`（校验和`91afff95…`与本地一致）；实例启停/修订/控制版本合计、参数摘要、943条历史及账户政策摘要与发布前完全一致。四核心重启0次。
+- 运行观察（07:12–07:16每分钟窗口）：98个铺单均有`QUOTE_SEND_STATS`，99个WashTrade均有`WASH_SOURCE_STATS`。`SYNTHETIC_UNKNOWN`占两类结果日志8.0%–24.7%（重启后前两分钟较高），全部为`receive_response`阶段`DeadlineExceeded`（源有效期内500毫秒以下未收到回复），与此前dw窗口5.6%–12.6%同类；发布前同时段日志已随容器重建丢失，无法同窗比较。ADAUSDT每分钟约40–57轮遇保证金不足（`QUOTE_MARGIN_SHORT`），90秒内下单596笔、撤单601笔持续轮换，未停摆；NEARUSDT偶发。
+- 回滚：原四核心与merchant-ui镜像及`compose-before`保留在dw `.deploy/live-params-20261207/`；旧核心在9条账本上拒绝就绪，回滚须恢复0008触发器函数并删除第9条账本记录，不自动执行。私有材料位于本机`.cache/live-params-20261207/`与dw同名目录。
+- 待确认：由用户在后台对运行中的实例做一次实际修改（如WashTrade数量或执行时序）验证生效。
+
 ## 2026-12-07 实例详情与编辑分离、运行中改参实测及保证金检查
 
 仅更新merchant-ui、operator与strategy；market、execution、portfolio、admin、platform-ui及数据库不变（无迁移、无数据改写）。数据库只读核对，后台操作均由用户本人在浏览器完成。
