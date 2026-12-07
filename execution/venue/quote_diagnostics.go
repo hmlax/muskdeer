@@ -25,13 +25,16 @@ const (
 	quoteStepProtection       = "protection"
 	reasonQuoteTargetExpired  = "QUOTE_TARGET_EXPIRED"
 	reasonQuoteSideExhaustion = "QUOTE_SIDE_EXHAUSTION"
-	reasonInvalidSubmit       = "INVALID_SUBMIT"
-	reasonInvalidConfig       = "INVALID_CONFIG"
-	reasonNotDispatched       = "NOT_DISPATCHED"
-	reasonQuoteRejected       = "QUOTE_REJECTED"
-	reasonOutcomeUnknown      = "OUTCOME_UNKNOWN"
-	quoteOperationPlace       = "place"
-	quoteOperationCancel      = "cancel"
+	// reasonQuoteMarginShort tags a round summary whose placements the
+	// fund's available margin refused.
+	reasonQuoteMarginShort = "QUOTE_MARGIN_SHORT"
+	reasonInvalidSubmit    = "INVALID_SUBMIT"
+	reasonInvalidConfig    = "INVALID_CONFIG"
+	reasonNotDispatched    = "NOT_DISPATCHED"
+	reasonQuoteRejected    = "QUOTE_REJECTED"
+	reasonOutcomeUnknown   = "OUTCOME_UNKNOWN"
+	quoteOperationPlace    = "place"
+	quoteOperationCancel   = "cancel"
 )
 
 // Trace only the wait for the existing process-wide send budget. It ends before

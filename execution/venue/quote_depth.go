@@ -3,6 +3,7 @@ package venue
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -126,7 +127,12 @@ func (r *Runtime) finishQuoteDepth(ctx context.Context, cycle *quoteCycle, wante
 	if !cycle.retained.pending {
 		cycle.result.State = native.StateRunning
 	}
-	if err := r.logger.LogAttrs(ctx, slog.LevelInfo, cycle.result.State, slog.String("symbol", cycle.profile.Symbol), slog.Uint64("placed", uint64(cycle.result.Placed)), slog.Uint64("cancelled", uint64(cycle.result.Cancelled))); err != nil {
+	attrs := []slog.Attr{slog.String("symbol", cycle.profile.Symbol), slog.Uint64("placed", uint64(cycle.result.Placed)), slog.Uint64("cancelled", uint64(cycle.result.Cancelled))}
+	if cycle.marginShort {
+		// Margin refusals no longer fail the round; say so on its summary.
+		attrs = append(attrs, slog.String("reason", reasonQuoteMarginShort))
+	}
+	if err := r.logger.LogAttrs(ctx, slog.LevelInfo, cycle.result.State, attrs...); err != nil {
 		return nil, err
 	}
 	return cycle.result, nil
@@ -167,8 +173,13 @@ func depthRetirements(cycle *quoteCycle, wanted map[string]*SubmitRequest, repla
 		}
 		counts[key]++
 	}
+	starved := cycle.marginStarved()
+	candidates := cycle.snapshot.Orders
+	if starved {
+		candidates = farthestFirst(candidates)
+	}
 	var selected []*common.VenueOrder
-	for _, order := range cycle.snapshot.Orders {
+	for _, order := range candidates {
 		if cycle.cancelling[order.OrderId] || !native.Active(order.Status) || cycle.retained.orders[order.OrderId] || !strings.HasPrefix(order.ClientId, native.InstanceClientPrefix(cycle.profile)) {
 			continue
 		}
@@ -181,6 +192,11 @@ func depthRetirements(cycle *quoteCycle, wanted map[string]*SubmitRequest, repla
 		if cycle.bridgeSlots == 0 && !cycle.fullReplacement {
 			floor = max(1, floor-max(1, int(decimal.NewFromInt(int64(floor)).Mul(replacement).Ceil().IntPart())))
 		}
+		if starved {
+			// Margin cannot hold a replacement beside the old ladder, so
+			// the full floor would keep it forever. Keep half the levels.
+			floor = (levels[side] + 1) / 2
+		}
 		_, safe := bridgePrice(order, best, limit)
 		if safe && counts[key] == 1 && depth[side] <= floor {
 			continue
@@ -192,4 +208,35 @@ func depthRetirements(cycle *quoteCycle, wanted map[string]*SubmitRequest, repla
 		}
 	}
 	return selected
+}
+
+// marginStarved reports a round whose placements the live available balance
+// refused before any of them was sent. Nothing new is visible, so the old
+// ladder is the whole depth and only retiring part of it frees margin. A round
+// that placed some replacements keeps the full floor: the extra depth already
+// lets the usual retirement drain the old ladder.
+func (cycle *quoteCycle) marginStarved() bool {
+	return cycle.marginShort && cycle.result.GetPlaced() == 0
+}
+
+// farthestFirst orders own orders so the least useful levels retire first:
+// buys from the lowest price, sells from the highest. The relative order of
+// equal prices and of anything unreadable is kept.
+func farthestFirst(orders []*common.VenueOrder) []*common.VenueOrder {
+	ranked := slices.Clone(orders)
+	slices.SortStableFunc(ranked, func(left, right *common.VenueOrder) int {
+		if left.Side != right.Side {
+			return strings.Compare(left.Side, right.Side)
+		}
+		a, e1 := native.Value(left.Price, false, false)
+		b, e2 := native.Value(right.Price, false, false)
+		if e1 != nil || e2 != nil {
+			return 0
+		}
+		if domain.Side(left.Side) == domain.SideSell {
+			return b.Cmp(a)
+		}
+		return a.Cmp(b)
+	})
+	return ranked
 }

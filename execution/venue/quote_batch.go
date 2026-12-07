@@ -149,6 +149,14 @@ func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) e
 			}
 			extra := cycle.extraPlacement(target)
 			request, err := r.prepareDirectQuote(ctx, cycle, target)
+			if errors.Is(err, errQuoteMargin) {
+				// The fund's margin, not the account limits, refused it.
+				// Send what fitted and let retirement free margin for the
+				// rest; failing the round left the old ladder in place.
+				cycle.retained.pending, cycle.marginShort = true, true
+				cursor = len(cycle.targets)
+				break
+			}
 			if err != nil && extra && errors.Is(err, ErrRiskLimit) && len(requests) > 0 {
 				// Extra replacement capacity is opportunistic: send what fits
 				// and let retirement free budget for the rest next round.

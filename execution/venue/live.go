@@ -88,6 +88,18 @@ func checkLiveAuthority(ctx context.Context, tx *gorm.DB, row *executionmodelv1.
 	return remaining, nil
 }
 
+// errQuoteMargin refuses an order whose margin and worst-case fee, together
+// with the round's earlier siblings, exceed the live available balance. It is
+// still a risk-limit refusal (errors.Is ErrRiskLimit, reported as RISK_LIMIT);
+// a direct maker can cure it by retiring stale quotes, so it is told apart
+// from the account and per-order limits, which retiring cannot satisfy.
+var errQuoteMargin error = quoteMarginRefusal{}
+
+type quoteMarginRefusal struct{}
+
+func (quoteMarginRefusal) Error() string { return messageRiskLimit + ": available margin" }
+func (quoteMarginRefusal) Unwrap() error { return ErrRiskLimit }
+
 func checkLiveBudget(budget *commonmodelv1.TradingAccountPolicy, request SubmitRequest, total decimal.Decimal) error {
 	available, e1 := domain.ParseLedgerDecimal(budget.AvailableQuote, false, true)
 	limit, e2 := domain.ParseLedgerDecimal(budget.MaximumOrderNotional, false, false)
@@ -96,8 +108,11 @@ func checkLiveBudget(budget *commonmodelv1.TradingAccountPolicy, request SubmitR
 		return ErrRiskLimit
 	}
 	cost, ok := domain.QuoteMarginCost(total, request.Leverage, fee)
-	if !ok || cost.GreaterThan(available) {
+	if !ok {
 		return ErrRiskLimit
+	}
+	if cost.GreaterThan(available) {
+		return errQuoteMargin
 	}
 	return nil
 }

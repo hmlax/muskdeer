@@ -38,6 +38,10 @@ type quoteCycle struct {
 	// retired holds the own orders whose cancellation this round's
 	// retirement acknowledged, for the same-round refill.
 	retired []*commonv1.VenueOrder
+	// marginShort records that the live available balance refused one of
+	// this round's placements. A round that then placed nothing retires
+	// stale orders to free that margin instead of keeping the old ladder.
+	marginShort bool
 	// budget is the account policy read by this round while its writer holds
 	// the fund gate. Policy updates and account disabling take the same gate,
 	// so it is the current policy for every send of this round.
