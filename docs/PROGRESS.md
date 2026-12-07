@@ -1,12 +1,19 @@
 # 当前进度
 
+## 2026-12-07 详情/编辑分离与铺单保证金检查
+
+- 后台：实例列表“详情”只读（`muskdeer:instance:view`），“编辑”独立按钮（`muskdeer:instance:update`）；编辑先重读最新实例，运行中market_maker只开放四项铺单参数，运行中其他策略需先停止。表单按Console规则校验档数1–20、两项比例大于0且不超过1、过桥位不超过档数，拒绝原因直接显示。页面清单排除`*.test.tsx`。
+- 保证金检查：启动与运行中修改的铺单检查新增“整梯保证金成本×2≤可用余额+本实例自有挂单占用”，原因`MAKER_MARGIN_INSUFFICIENT`经operator放行并在后台提示；`domain.QuoteMarginCost`统一保证金+最差费率公式，execution下单校验改用该函数且行为不变。
+- 实测：dw上SOL在运行中由0.1改为0.5，修订不变、控制版本+1、历史+1、核心0重启并整梯替换；随后因保证金不足陷入不发不撤的活锁，strategy重启发布后恢复，详见[dw记录](DW_DEPLOYMENT.md#2026-12-07-实例详情与编辑分离运行中改参实测及保证金检查)。
+- 测试：前端150项、typecheck、相关文件lint；`QuoteMarginCost`取整/费率/零杠杆，Console检查恰好覆盖、差1e-8、只够一套、非本实例挂单不计、部分成交按余量、缺余额/费率/挂单数值按快照不可用；domain、execution、strategy/console、strategy/native、operator单测，Console集成（race），make lint 0新增，make contract-check通过。未运行完整make integration与e2e。
+
 ## 2026-12-07 运行中修改铺单参数：源码验证与dw发布
 
 - 新增`instanceconfig.LiveMakerEdit`（market_maker仅depth/quantity_fraction/replacement_fraction/bridge_slots变化）与`CurrentMaker(id, revision)`。Console`UpdateInstance`对运行中实例的这类修改先按新参数执行与启动相同的`checkMaker`，证明随命令在管理事务内复核；该修改不递增修订、控制版本CAS加一并追加完整历史，运行中其他修改仍`ErrConflict`。strategy控制刷新读取当前参数（`makerState.venue`），目标计算使用配置副本；execution每轮`quoteSettings`读取账户政策与当前`bridge_slots`。
 - 迁移0008只替换`guard_instance_revision()`触发器函数：同修订改参数仅限market_maker且除`market_maker`外参数完全相同。`schemaformat.Match`要求8条账本，`Upgrade`从7条追加第8条，可重复执行。
 - 后台：运行中的market_maker可从详情编辑，执行参数锁定并原样回传（含杠杆快照）；铺单数量字段显示“盘口数量倍数（相对Binance）”，WashTrade比例标签不变。
 - 测试：LiveMakerEdit四项可在线、执行参数/schema/其他算法/非铺单模板不可；目标按在线档数1与倍数0.5生成且启动配置不变；Console集成覆盖停止时仅改铺单参数修订不变、运行中无证明/超额度/改执行参数拒绝、合规修改修订不变控制+1、CurrentMaker读新值、直接改执行参数被触发器拒绝及历史条数；迁移集成验证7→8条、重复升级、前7条逐字段不变，原账本断言改为8条。Console包共用一个测试库，状态筛选用例留下的运行实例令管理用例“新建实例未运行”断言在整包运行时失败（干净HEAD同样失败），改为只统计本用例创建的实例。go test -race（instanceconfig、strategy、execution、deer/migrate）、仅PostgreSQL的strategy/execution/portfolio native/catalogimport/instanceconfig及deer/migrate集成、make lint（0新增）、make contract-check、前端typecheck通过；deer/migrate中20个多进程用例需要Nacos/NATS，本次环境未提供，未运行完整make integration。
-- dw发布：2026-12-07 02:16:33–02:16:54 UTC停止四核心、instanceupgrade追加0008后启动新四核心（中断约21秒），02:19:42更新商户前端；账本8条，实例/参数/历史/账户摘要不变，见[dw发布记录](DW_DEPLOYMENT.md#2026-12-07-运行中修改铺单参数与迁移0008)。运行中修改的实际验收待商户后台登录后进行。bd未升级。
+- dw发布：2026-12-07 02:16:33–02:16:54 UTC停止四核心、instanceupgrade追加0008后启动新四核心（中断约21秒），02:19:42更新商户前端；账本8条，实例/参数/历史/账户摘要不变，见[dw发布记录](DW_DEPLOYMENT.md#2026-12-07-运行中修改铺单参数与迁移0008)。bd未升级。
 
 ## 2026-12-05 撤单与批量调用分段统计：源码验证
 

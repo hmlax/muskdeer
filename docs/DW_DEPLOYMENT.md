@@ -12,6 +12,18 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-07 实例详情与编辑分离、运行中改参实测及保证金检查
+
+仅更新merchant-ui、operator与strategy；market、execution、portfolio、admin、platform-ui及数据库不变（无迁移、无数据改写）。数据库只读核对，后台操作均由用户本人在浏览器完成。
+
+- 商户前端三次更新（仅merchant-ui，HTTP 200，四核心0重启）：03:02:57 `7ec6a38`详情内联编辑；03:05:06 `cc12b6f`页面清单排除`*.test.tsx`（上一版把组件测试打成了未路由分块）；03:10:32 `a61f8cd`改为列表“详情”（只读，`muskdeer:instance:view`）与“编辑”（`muskdeer:instance:update`）两个按钮。后端`UpdateInstance`方法本就映射同一权限码，只有查看权限的用户在服务端同样被拒。
+- 运行中改参实测（SOL，实例1）：用户03:06:05经后台保存`quantity_fraction` 0.1→0.5（PUT 200，随后详情与列表刷新）。修订保持2，控制版本10→11，追加第11条完整参数历史（`user:3`，执行参数不变，全库938→939条），核心0重启；03:06窗口整梯替换（BatchPlace 35次调用/216笔，撤单217次，其中2次`receive_response`超时UNKNOWN）。
+- 发现停摆：约03:07起SOL不再发送，98个运行中铺单里只有它没有`QUOTE_SEND_STATS`；03:12:14与03:12:42两轮在fill步骤报`RISK_LIMIT`（placed 0），此后至03:30既无轮次日志也无strategy失败日志。总额度约10.19亿、单笔约9014万均远未触及，判断为保证金活锁：0.5整梯占满资金可用余额后，新梯子作为额外替换容量遇保证金不足按设计安静结束本轮（不报错、不记日志），而旧梯只在新梯可见后才撤出，于是不发也不撤。该判断依据代码路径与残余日志：execution日志为json-file 3×10MB，高峰时约3分钟即轮转，strategy容器重建后旧日志一并消失，停摆期细节无法回看。上游`himalaya_dw_20261130`只读查询发现订单/资金表停在12-01，不能作为实时余额。
+- 保证金检查发布（源码`fb242e3`，主目录脏源码摘要`95b9a5667653`，版本`margin-check-20261207-fb242e3505fa-wip-95b9a5667653`）：三镜像一次传输，标签摘要一致；Compose只改7行（strategy、operator的image/VERSION/BUILD及merchant image）。03:29:59重建operator与merchant-ui，同秒重建strategy，03:30:05 healthy；operator监听7790并报告新版本。operator自11-28以来首次更新，期间无已提交的operator改动，本次只新增放行`MAKER_MARGIN_INSUFFICIENT`。第一次远程脚本因`set -o pipefail`下`diff`返回1在替换前退出，复核Compose与容器均未改动后重跑。备份为`.deploy/margin-check-20261207/compose-before.private.yaml`。
+- 重启后：03:30:40前97/98铺单恢复发送，随后98/98。SOL在0.5下恢复报价（首个窗口BatchPlace 70次/742笔、撤单741次全部确认，无`RISK_LIMIT`）；推测strategy重启间隙让execution撤出旧梯、释放保证金。SOL仍是0.5，新检查只在启动和修改时运行，不追溯已保存参数，较大价格移动时仍可能再次活锁。
+- 观察：03:33:07–03:40:57每16秒采样30次，SOL每20秒均有70–130行执行日志、无`RISK_LIMIT`；06:01复查SOL仍为0.5且发送统计与BTC/ETH相当，五个运行中容器无重启。05:11–05:51用户经后台运行中修改BTC（0.2→0.4）、ETHFI（0.4）、HYPE（0.5），历史939→943条、修订不变，均通过新检查并持续发送；operator 4小时内无`MAKER_MARGIN_INSUFFICIENT`拒绝。06:01前后AKE（总额度4200、单笔100、倍数0.1，参数未改）与XRP在fill步骤偶发`RISK_LIMIT`但仍有发送，execution本次未更新，未作处理。
+- 回滚：`compose-before`保留原operator、merchant、strategy镜像引用，三者均无数据库变更，可直接按原镜像重建。
+
 ## 2026-12-07 运行中修改铺单参数与迁移0008
 
 按用户确认停止四核心、执行迁移0008并配套更新四核心与商户前端；平台前端、admin、operator及基础设施不变，bd未升级。源码提交ae5aff7a75ed67a891b15dd3acc3b4b34576172a，主目录脏源码摘要`fe3a55539ce621de7ab76bf8b9c48148e9c2ddc801e89e70137c01a6c8192041`（保留用户未提交修改；与12-05 execution构建相比，除本次文件外仅已提交文档不同），镜像标签`live-maker-20261207-ae5aff7a75ed-wip-fe3a55539ce6`。market/portfolio此前分别为12-05与11-30构建，因启动检查8条账本必须一并更新，故同时带入其间已提交改动。
