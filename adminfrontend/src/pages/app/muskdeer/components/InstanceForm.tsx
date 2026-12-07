@@ -2,11 +2,13 @@ import { useRef } from 'react';
 import { Alert, App, Divider } from 'antd';
 import { DrawerForm, ProFormDependency, ProFormDigit, ProFormSelect, ProFormText } from '@ant-design/pro-components';
 import type { ProFormInstance } from '@ant-design/pro-components';
+import type { Rule } from 'antd/es/form';
 import { useTranslation } from 'react-i18next';
 import type { MuskdeerInstance, MuskdeerInstanceDraft } from '@/api/generated/admin/v1';
 import { muskdeerReaders, saveMuskdeerInstance, useMuskdeerWrite } from '@/api/hooks/muskdeer';
+import { instanceActionMessageKey } from '@/api/hooks/muskdeer-errors';
 import { useDrawerCloseGuard } from '@/components/common/use-drawer-close-guard';
-import { longGridImplementation, selectedParameters } from './instance-parameters';
+import { longGridImplementation, makerFractionPattern, makerMaximumDepth, selectedParameters } from './instance-parameters';
 
 type Values = MuskdeerInstanceDraft & { kind: string; implementation?: string };
 type Props = { current?: MuskdeerInstance; onClose: () => void; onSaved: () => void };
@@ -21,6 +23,14 @@ export default function InstanceForm({ current, onClose, onSaved }: Props) {
   const decimalRules = [...required, { pattern: /^(0|[1-9]\d*)(\.\d+)?$/, message: t('decimalRequired') }];
   const decimal = (group: 'marketMaker' | 'grid' | 'longGrid' | 'washTrade', name: string, label = name) => (
     <ProFormText key={name} name={['parameters', group, name]} label={t(label)} rules={decimalRules} />
+  );
+  const bridgeSlotsRule: Rule = ({ getFieldValue }) => ({
+    validator: (_: unknown, value?: number) => value === undefined || value === null || value <= Number(getFieldValue(['parameters', 'marketMaker', 'depth']))
+      ? Promise.resolve() : Promise.reject(new Error(t('makerBridgeSlotsRange'))),
+  });
+  const makerFraction = (name: string, label = name) => (
+    <ProFormText key={name} name={['parameters', 'marketMaker', name]} label={t(label)}
+      rules={[...required, { pattern: makerFractionPattern, message: t('makerFractionRange') }]} />
   );
   // A running maker takes only maker-parameter edits, applied live; execution settings stay locked.
   const live = !!current?.desiredRunning;
@@ -49,7 +59,7 @@ export default function InstanceForm({ current, onClose, onSaved }: Props) {
           if (live) parameters.execution = current?.parameters?.execution;
           await save.mutateAsync({ current, draft: { instanceKey: values.instanceKey, templateId: values.templateId, templateRevision: values.templateRevision, accountId: values.accountId, instrumentId: values.instrumentId, marketDataSource: values.marketDataSource, parameters } });
           message.success(t('saved')); onSaved(); onClose(); return true;
-        } catch (error) { console.error('Save instance failed', error); message.error(t('failed')); return false; }
+        } catch (error) { console.error('Save instance failed', error); message.error(t(instanceActionMessageKey(error))); return false; }
       }}>
       <Alert type="info" title={t(live ? 'liveMakerEditNotice' : 'parameterNotice')} />
       <Divider>{t('identity')}</Divider>
@@ -74,7 +84,10 @@ export default function InstanceForm({ current, onClose, onSaved }: Props) {
       <Alert type="info" title={t('accountLeverageNotice')} />
       <Divider>{t('parameters')}</Divider>
       <ProFormDependency name={['kind', 'implementation']}>{({ kind, implementation }) => kind === 'market_maker' ? <>
-        {integer('marketMaker', 'depth', 1)}{decimal('marketMaker', 'quantityFraction', 'makerQuantityFraction')}{decimal('marketMaker', 'replacementFraction')}{integer('marketMaker', 'bridgeSlots')}
+        <ProFormDigit name={['parameters', 'marketMaker', 'depth']} label={t('depth')} rules={required}
+          fieldProps={{ min: 1, max: makerMaximumDepth, precision: 0 }} />
+        {makerFraction('quantityFraction', 'makerQuantityFraction')}{makerFraction('replacementFraction')}
+        <ProFormDigit name={['parameters', 'marketMaker', 'bridgeSlots']} label={t('bridgeSlots')} rules={[...required, bridgeSlotsRule]} dependencies={[['parameters', 'marketMaker', 'depth']]} fieldProps={{ min: 0, max: makerMaximumDepth, precision: 0 }} />
       </> : kind === 'grid' && implementation === longGridImplementation ? <>
         <Alert type="info" title={t('longGridNotice')} />
         {decimal('longGrid', 'spacingFraction')}{decimal('longGrid', 'stopLossFraction')}

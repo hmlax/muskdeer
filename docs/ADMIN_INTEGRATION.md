@@ -1,6 +1,6 @@
 # 同仓库管理后台
 
-2026-12-07：商户实例详情对运行中的market_maker实例开放编辑，仅允许修改档数、盘口数量倍数（相对Binance）、replacement_fraction和bridge_slots；执行参数表单项锁定并原样回传已保存值。HTTP/operator沿用原UpdateInstance契约，由Console判断是否为运行中铺单参数修改并先做铺单额度检查，其他模板或其他参数仍要求先停止。详情抽屉对market_maker实例直接提供这四项输入框与保存按钮（运行中或已停止均可，无改动时保存不可点），保存只提交铺单参数并原样回传已保存执行参数，因此不递增修订；拒绝原因（如铺单额度不足）直接显示，保存后刷新详情及控制版本。已停止实例另有“修改全部参数”修改执行参数。语义见[直发铺单](DIRECT_MAKER_QUOTES.md#运行中修改铺单参数2026-12-07)。
+2026-12-07：商户实例详情对运行中的market_maker实例开放编辑，仅允许修改档数、盘口数量倍数（相对Binance）、replacement_fraction和bridge_slots；执行参数表单项锁定并原样回传已保存值。HTTP/operator沿用原UpdateInstance契约，由Console判断是否为运行中铺单参数修改并先做铺单额度检查，其他模板或其他参数仍要求先停止。实例列表“详情”与“编辑”为两个独立按钮：详情只读，需muskdeer:instance:view；编辑需muskdeer:instance:update，仅有查看权限的用户不显示编辑。编辑先重新读取最新实例：运行中的market_maker只开放四项铺单参数（执行参数与身份锁定、原样回传，不递增修订），运行中的其他策略编辑按钮禁用并提示先停止，已停止实例可改全部参数。表单按Console规则校验（档数1–20、两项比例大于0且不超过1、过桥位不超过档数），拒绝原因（如铺单额度不足）直接显示。语义见[直发铺单](DIRECT_MAKER_QUOTES.md#运行中修改铺单参数2026-12-07)。
 
 2026-11-24：商户做市管理的交易账户查询支持用户ID精确筛选和启用状态筛选（全部/已启用/已停用），可与原品种搜索组合。用户ID以规范正整数文本传递，保留完整int64数字；enabled省略与false明确区分。HTTP和operator使用独立的MuskdeerAccountListRequest。operator先确定商户账户范围，再读取全部可访问的Console账户页进行筛选、计数和分页；只保存所需输出页，不截断到当前页或固定账户数。核心Console协议不变，升级仅需operator/admin/商户前端，不需重启四核心或迁移业务表。
 

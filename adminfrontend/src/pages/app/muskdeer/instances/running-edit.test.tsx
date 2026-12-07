@@ -38,14 +38,18 @@ vi.mock('@/api/hooks/muskdeer', () => ({
     instruments: vi.fn(async () => ({ items: [{ id: 1, symbol: 'SOLUSDT' }] })),
   },
 }));
-vi.mock('@/core/access', () => ({ useAccess: () => ({ hasAccessByCodes: () => true }) }));
+// The table row the mocked list shows; defaults to the running maker.
+const row = vi.hoisted(() => ({ current: undefined as MuskdeerInstance | undefined }));
+// Codes the signed-in user holds; each test starts with full instance access.
+const granted = vi.hoisted(() => new Set<string>());
+vi.mock('@/core/access', () => ({ useAccess: () => ({ hasAccessByCodes: (codes: string[]) => codes.some((code) => granted.has(code)) }) }));
 vi.mock('../components/MakerCheckDrawer', () => ({ default: () => null }));
 // The table itself is out of scope: render the real action column for one running row.
 vi.mock('../components/ResourceTable', () => ({
   default: ({ columns }: { columns: ProColumns<MuskdeerInstance>[] }) => {
     const actions = columns.find((column) => column.valueType === 'option');
     const render = actions?.render as ((dom: unknown, row: MuskdeerInstance) => React.ReactNode) | undefined;
-    return <div data-testid="row">{render?.(null, running)}</div>;
+    return <div data-testid="row">{render?.(null, row.current ?? running)}</div>;
   },
 }));
 
@@ -70,6 +74,9 @@ beforeEach(() => {
     matches: false, media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
     addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: () => false,
   })) as typeof window.matchMedia;
+  row.current = undefined;
+  granted.clear();
+  ['view', 'update', 'start', 'stop', 'cancel', 'create'].forEach((action) => granted.add(`muskdeer:instance:${action}`));
   api.get.mockResolvedValue(running);
   api.save.mockResolvedValue({});
   container = document.createElement('div');
@@ -94,65 +101,73 @@ const type = async (element: HTMLInputElement, value: string) => {
     element.dispatchEvent(new Event('input', { bubbles: true }));
   });
 };
-const openDetails = async () => {
+const render = async () => {
   await act(async () => {
  root.render(<App><Instances /></App>); 
 });
+};
+const click = async (label: string) => {
   await act(async () => {
- button('instanceDetails')?.click(); 
+ button(label)?.click(); 
 });
   await flush();
 };
 
-it('edits and saves the maker parameters of a running maker directly in the details drawer', async () => {
-  const saved = { ...running, controlVersion: 11, parameters: { ...running.parameters, marketMaker: { ...running.parameters?.marketMaker, quantityFraction: '0.05' } } };
-  api.get.mockResolvedValueOnce(running).mockResolvedValueOnce(saved);
-  await openDetails();
-  const fraction = input('makerParameters_quantityFraction');
-  expect(fraction, 'maker multiple is an input in the details drawer').toBeTruthy();
+it('keeps the details drawer read-only even for users who may edit', async () => {
+  await render();
+  await click('instanceDetails');
+  expect(document.body.textContent).toContain('readOnlyParametersNotice');
+  expect(document.querySelector('.ant-drawer input')).toBeNull();
+  expect(button('save')).toBeUndefined();
+  // Only the row's own edit action remains; the drawer offers none.
+  expect(document.querySelectorAll('.ant-drawer button').length).toBeGreaterThan(0);
+  expect([...document.querySelectorAll('.ant-drawer button')].map((node) => node.textContent?.replace(/\s/g, ''))).not.toContain('edit');
+});
+
+it('edits and saves the maker parameters of a running maker from the separate edit action', async () => {
+  await render();
+  expect(button('edit')?.disabled).toBe(false);
+  await click('edit');
+  expect(api.get).toHaveBeenCalledWith(1);
+  const fraction = input('parameters_marketMaker_quantityFraction');
+  expect(fraction, 'maker multiple is editable').toBeTruthy();
   expect(fraction?.disabled).toBe(false);
-  expect(fraction?.value).toBe('0.1');
-  expect(button('save')?.disabled, 'nothing to save before a change').toBe(true);
-  // Execution settings need a stopped instance, so a running maker offers no full edit.
-  expect(button('editAll')).toBeUndefined();
-  expect(button('edit')).toBeUndefined();
+  expect(input('parameters_execution_pollIntervalMs')?.disabled, 'execution settings stay locked while running').toBe(true);
 
   await type(fraction as HTMLInputElement, '0.05');
-  await flush();
-  expect(button('save')?.disabled).toBe(false);
-  await act(async () => {
- button('save')?.click(); 
-});
-  await flush();
+  await click('save');
 
   expect(api.save).toHaveBeenCalledTimes(1);
-  expect(api.save).toHaveBeenCalledWith({
+  expect(api.save.mock.calls[0][0]).toMatchObject({
     current: running,
     draft: { parameters: {
       execution: running.parameters?.execution,
       marketMaker: { depth: 20, quantityFraction: '0.05', replacementFraction: '0.1', bridgeSlots: 1 },
     } },
   });
-  expect(api.get).toHaveBeenCalledTimes(2);
-  expect(input('makerParameters_quantityFraction')?.value).toBe('0.05');
-  expect(document.body.textContent).toContain('11');
 });
 
 it('rejects a maker multiple above one without saving', async () => {
-  await openDetails();
-  await type(input('makerParameters_quantityFraction') as HTMLInputElement, '1.5');
-  await act(async () => {
- button('save')?.click(); 
-});
-  await flush();
+  await render();
+  await click('edit');
+  await type(input('parameters_marketMaker_quantityFraction') as HTMLInputElement, '1.5');
+  await click('save');
   expect(api.save).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain('makerFractionRange');
 });
 
-it('keeps other running strategies read-only until stopped', async () => {
-  api.get.mockResolvedValue({ ...running, strategyType: 'grid', parameters: { execution: running.parameters?.execution, grid: { gridCount: 10 } } });
-  await openDetails();
-  expect(input('makerParameters_quantityFraction')).toBeNull();
-  expect(button('save')).toBeUndefined();
+it('lets a view-only user open details but not edit', async () => {
+  granted.clear();
+  granted.add('muskdeer:instance:view');
+  await render();
+  expect(button('instanceDetails')).toBeTruthy();
+  expect(button('edit')).toBeUndefined();
+});
+
+it('keeps other running strategies locked until stopped', async () => {
+  const grid = { ...running, strategyType: 'grid', parameters: { execution: running.parameters?.execution, grid: { gridCount: 10 } } };
+  row.current = grid;
+  api.get.mockResolvedValue(grid);
+  await render();
   expect(button('edit')?.disabled).toBe(true);
 });

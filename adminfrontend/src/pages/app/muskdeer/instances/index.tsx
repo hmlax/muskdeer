@@ -2,8 +2,8 @@ import { useRef, useState } from 'react';
 import { App, Button, Space, Switch, Tag, Tooltip } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import type { MuskdeerDepthParameters, MuskdeerInstance } from '@/api/generated/admin/v1';
-import { cancelMuskdeerOrders, getMuskdeerInstance, muskdeerReaders, saveMuskdeerInstance, startMuskdeerInstance, stopMuskdeerInstance, useMuskdeerWrite } from '@/api/hooks/muskdeer';
+import type { MuskdeerInstance } from '@/api/generated/admin/v1';
+import { cancelMuskdeerOrders, getMuskdeerInstance, muskdeerReaders, startMuskdeerInstance, stopMuskdeerInstance, useMuskdeerWrite } from '@/api/hooks/muskdeer';
 import { useAccess } from '@/core/access';
 import { instanceActionMessageKey } from '@/api/hooks/muskdeer-errors';
 import ResourceTable from '../components/ResourceTable';
@@ -20,13 +20,12 @@ export default function Instances() {
   const [checking, setChecking] = useState<MuskdeerInstance>();
   const [details, setDetails] = useState<MuskdeerInstance>();
   const [viewing, setViewing] = useState<number>();
-  const [editingDetails, setEditingDetails] = useState(false);
+  const [loadingEditor, setLoadingEditor] = useState<number>();
   const [confirming, setConfirming] = useState<number>();
   const detailSequence = useRef(0);
   const start = useMuskdeerWrite(startMuskdeerInstance);
   const stop = useMuskdeerWrite(stopMuskdeerInstance);
   const cancel = useMuskdeerWrite(cancelMuskdeerOrders);
-  const saveMaker = useMuskdeerWrite(saveMuskdeerInstance);
   const allowed = (action: string) => hasAccessByCodes([`muskdeer:instance:${action}`, "sys:tenant_manager"]);
   const busy = confirming !== undefined || start.isPending || stop.isPending || cancel.isPending;
   const act = async (row: MuskdeerInstance, kind: 'start' | 'stop' | 'cancel') => {
@@ -55,8 +54,9 @@ export default function Instances() {
   const closeDetails = () => {
     detailSequence.current += 1;
     setDetails(undefined);
-    setEditingDetails(false);
   };
+  // A running maker edits its maker parameters live; any other running strategy must be stopped first.
+  const editLocked = (row: MuskdeerInstance) => !!row.desiredRunning && row.strategyType !== 'market_maker';
   const openDetails = async (row: MuskdeerInstance) => {
     if (!row.id || viewing !== undefined) return;
     const sequence = ++detailSequence.current;
@@ -71,49 +71,22 @@ export default function Instances() {
       setViewing(undefined);
     }
   };
-  const editDetails = async () => {
-    if (!details?.id || editingDetails || !allowed('update')) return;
-    const sequence = detailSequence.current;
-    setEditingDetails(true);
+  // Editing is its own action (update permission) and always starts from the latest saved instance.
+  const openEditor = async (row: MuskdeerInstance) => {
+    if (!row.id || loadingEditor !== undefined || !allowed('update')) return;
+    setLoadingEditor(row.id);
     try {
-      const current = await getMuskdeerInstance(details.id);
-      if (sequence !== detailSequence.current) return;
-      setDetails(current);
-      if (current.desiredRunning && current.strategyType !== 'market_maker') {
+      const current = await getMuskdeerInstance(row.id);
+      if (editLocked(current)) {
         message.warning(t('stopBeforeEdit'));
         return;
       }
-      closeDetails();
       setEditor({ current });
     } catch (error) {
       console.error('Load editable instance parameters failed', error);
       message.error(t('failed'));
     } finally {
-      if (sequence === detailSequence.current) setEditingDetails(false);
-    }
-  };
-  // Saves only the maker section and sends the stored execution settings back unchanged, so the
-  // backend treats it as a live maker edit: same revision, new control version, no restart.
-  const saveDetailsMaker = async (marketMaker: MuskdeerDepthParameters) => {
-    const current = details;
-    if (!current?.id || !allowed('update')) return;
-    const sequence = detailSequence.current;
-    try {
-      await saveMaker.mutateAsync({ current, draft: { parameters: { execution: current.parameters?.execution, marketMaker } } });
-      message.success(t('saved'));
-    } catch (error) {
-      console.error('Save maker parameters failed', error);
-      message.error(t(instanceActionMessageKey(error)));
-      return;
-    } finally {
-      void actionRef.current?.reload();
-    }
-    try {
-      const fresh = await getMuskdeerInstance(current.id);
-      if (sequence === detailSequence.current) setDetails(fresh);
-    } catch (error) {
-      console.error('Reload instance details failed', error);
-      message.error(t('failed'));
+      setLoadingEditor(undefined);
     }
   };
   const columns: ProColumns<MuskdeerInstance>[] = [
@@ -152,8 +125,11 @@ export default function Instances() {
         disabled={busy || (row.desiredRunning ? !allowed('stop') : !allowed('start') || !row.accountEnabled || row.restartRequired)}
         onChange={(running) => act(row, running ? 'start' : 'stop')} /></span>
     </Tooltip> },
-    { title: t('actions'), valueType: 'option', width: 260, fixed: 'right', render: (_, row) => <Space wrap>
+    { title: t('actions'), valueType: 'option', width: 320, fixed: 'right', render: (_, row) => <Space wrap>
       {allowed('view') && <Button type="link" disabled={viewing !== undefined} loading={viewing === row.id} onClick={() => void openDetails(row)}>{t('instanceDetails')}</Button>}
+      {allowed('update') && <Tooltip title={editLocked(row) ? t('stopBeforeEdit') : undefined}>
+        <span><Button type="link" disabled={editLocked(row) || loadingEditor !== undefined} loading={loadingEditor === row.id} onClick={() => void openEditor(row)}>{t('edit')}</Button></span>
+      </Tooltip>}
       {allowed('view') && row.strategyType === 'market_maker' && <Button type="link" onClick={() => setChecking(row)}>{t('checkMaker')}</Button>}
       {allowed('cancel') && row.strategyType !== 'wash_trade' && <Button type="link" danger disabled={row.desiredRunning || busy} onClick={() => act(row, 'cancel')}>{t('cancelOrders')}</Button>}
     </Space> },
@@ -163,7 +139,6 @@ export default function Instances() {
       toolbar={allowed('create') ? [<Button key="create" type="primary" onClick={() => setEditor({})}>{t('create')}</Button>] : []} />
     {editor && <InstanceForm current={editor.current} onClose={() => setEditor(undefined)} onSaved={() => void actionRef.current?.reload()} />}
     {checking && <MakerCheckDrawer current={checking} onClose={() => setChecking(undefined)} />}
-    {details && <InstanceParametersDrawer current={details} onClose={closeDetails} onEdit={allowed('update') ? editDetails : undefined}
-      onSaveMaker={allowed('update') ? saveDetailsMaker : undefined} editLoading={editingDetails} />}
+    {details && <InstanceParametersDrawer current={details} onClose={closeDetails} />}
   </>;
 }

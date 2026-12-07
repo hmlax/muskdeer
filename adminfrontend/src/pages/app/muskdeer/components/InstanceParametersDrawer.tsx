@@ -1,8 +1,6 @@
-import { useState } from 'react';
-import { Alert, Button, Descriptions, Divider, Drawer, Form, Input, InputNumber, Space, Tooltip } from 'antd';
-import type { Rule } from 'antd/es/form';
+import { Alert, Button, Descriptions, Divider, Drawer } from 'antd';
 import { useTranslation } from 'react-i18next';
-import type { MuskdeerDepthParameters, MuskdeerInstance } from '@/api/generated/admin/v1';
+import type { MuskdeerInstance } from '@/api/generated/admin/v1';
 
 function ParameterSection<T extends object>({
   title,
@@ -29,83 +27,17 @@ function ParameterSection<T extends object>({
   </>;
 }
 
-// Positive decimal no greater than one with at most 18 fractional digits, as the maker validator accepts.
-const makerFraction = /^(0\.(?=\d*[1-9])\d{1,18}|1(\.0{1,18})?)$/;
-const makerFields = ['depth', 'quantityFraction', 'replacementFraction', 'bridgeSlots'] as const;
-
-// The four maker parameters are edited in place: the backend keeps the revision and running processes read them live.
-function MakerParametersForm({ current, saving, onSubmit }: {
-  current: MuskdeerInstance;
-  saving: boolean;
-  onSubmit: (marketMaker: MuskdeerDepthParameters) => void;
-}) {
-  const { t } = useTranslation('muskdeer');
-  const [form] = Form.useForm<MuskdeerDepthParameters>();
-  const stored = current.parameters?.marketMaker ?? {};
-  const watched = Form.useWatch([], form);
-  const dirty = makerFields.some((name) => watched?.[name] !== undefined && String(watched[name]) !== String(stored[name] ?? ''));
-  const required: Rule = { required: true, message: t('required') };
-  const fraction: Rule[] = [required, { pattern: makerFraction, message: t('makerFractionRange') }];
-  return <>
-    <Divider>{t('market_maker')}</Divider>
-    <Form<MuskdeerDepthParameters> form={form} name="makerParameters" layout="horizontal" labelCol={{ span: 8 }} wrapperCol={{ span: 16 }}
-      initialValues={stored} disabled={saving}
-      onFinish={(values) => onSubmit({
-        depth: values.depth,
-        quantityFraction: String(values.quantityFraction).trim(),
-        replacementFraction: String(values.replacementFraction).trim(),
-        bridgeSlots: values.bridgeSlots,
-      })}>
-      <Form.Item name="depth" label={t('depth')} rules={[required]}>
-        <InputNumber min={1} max={20} precision={0} style={{ width: '100%' }} />
-      </Form.Item>
-      <Form.Item name="quantityFraction" label={t('makerQuantityFraction')} rules={fraction}><Input /></Form.Item>
-      <Form.Item name="replacementFraction" label={t('replacementFraction')} rules={fraction}><Input /></Form.Item>
-      <Form.Item name="bridgeSlots" label={t('bridgeSlots')} dependencies={['depth']} rules={[required, ({ getFieldValue }) => ({
-        validator: (_, value?: number) => value === undefined || value === null || value <= Number(getFieldValue('depth'))
-          ? Promise.resolve() : Promise.reject(new Error(t('makerBridgeSlotsRange'))),
-      })]}>
-        <InputNumber min={0} max={20} precision={0} style={{ width: '100%' }} />
-      </Form.Item>
-      <Form.Item wrapperCol={{ offset: 8, span: 16 }}>
-        <Button type="primary" htmlType="submit" loading={saving} disabled={!dirty}>{t('save')}</Button>
-      </Form.Item>
-    </Form>
-  </>;
-}
-
-export default function InstanceParametersDrawer({ current, onClose, onEdit, onSaveMaker, editLoading = false }: {
+// Read-only view of the saved parameters; editing is a separate action with its own permission.
+export default function InstanceParametersDrawer({ current, onClose }: {
   current: MuskdeerInstance;
   onClose: () => void;
-  onEdit?: () => void | Promise<void>;
-  onSaveMaker?: (marketMaker: MuskdeerDepthParameters) => Promise<void>;
-  editLoading?: boolean;
 }) {
   const { t } = useTranslation('muskdeer');
-  const [saving, setSaving] = useState(false);
   const parameters = current.parameters;
-  const makerEditable = !!onSaveMaker && current.strategyType === 'market_maker' && !!parameters?.marketMaker;
-  // A running maker changes only its maker parameters (inline below); other edits need a stopped instance.
-  const locked = !!current.desiredRunning && current.strategyType !== 'market_maker';
-  const fullEdit = onEdit && !(makerEditable && current.desiredRunning);
-  const submit = async (marketMaker: MuskdeerDepthParameters) => {
-    if (!onSaveMaker || saving) return;
-    setSaving(true);
-    try {
-      await onSaveMaker(marketMaker);
-    } finally {
-      setSaving(false);
-    }
-  };
   return <Drawer open title={`${t('instanceDetails')} · ${current.instanceKey ?? current.symbol ?? ''}`}
     size={720} destroyOnHidden onClose={onClose}
-    footer={<Space>
-      <Button onClick={onClose}>{t('close')}</Button>
-      {fullEdit && <Tooltip title={locked ? t('stopBeforeEdit') : undefined}>
-        <span><Button type={makerEditable ? 'default' : 'primary'} disabled={locked || saving} loading={editLoading} onClick={onEdit}>{t(makerEditable ? 'editAll' : 'edit')}</Button></span>
-      </Tooltip>}
-    </Space>}>
-    <Alert type="info" title={t(makerEditable ? 'makerInlineEditNotice' : 'readOnlyParametersNotice')} />
+    footer={<Button onClick={onClose}>{t('close')}</Button>}>
+    <Alert type="info" title={t('readOnlyParametersNotice')} />
     <Alert type="info" title={t('accountLeverageNotice')} style={{ marginTop: 12 }} />
     <Divider>{t('identity')}</Divider>
     <Descriptions bordered column={1} size="small" items={[
@@ -129,8 +61,7 @@ export default function InstanceParametersDrawer({ current, onClose, onEdit, onS
       leaseTtlMs: 'leaseTtlMs',
       leverage: 'savedLeverage',
     }} />
-    {makerEditable && <MakerParametersForm key={`${current.revision}:${current.controlVersion}`} current={current} saving={saving} onSubmit={(values) => void submit(values)} />}
-    {parameters?.marketMaker && !makerEditable && <ParameterSection title="market_maker" values={parameters.marketMaker} labels={{
+    {parameters?.marketMaker && <ParameterSection title="market_maker" values={parameters.marketMaker} labels={{
       depth: 'depth',
       quantityFraction: 'makerQuantityFraction',
       replacementFraction: 'replacementFraction',
