@@ -211,6 +211,10 @@
   "instanceDetails": "详情",
   "stopBeforeEdit": "请先停止实例后再修改参数（运行中的铺单实例可直接修改铺单参数）",
   "liveMakerEditNotice": "实例运行中：仅可修改铺单参数（档数、数量倍数、替换比例、过桥位），保存前按新参数校验整梯名义不超过账户总额度，保存后下一次报价即生效，无需重启。执行参数需停止后修改。",
+  "editAll": "修改全部参数",
+  "makerInlineEditNotice": "铺单参数（档数、数量倍数、替换比例、过桥位）可在下方直接修改并保存，无需停止实例：保存前按新参数校验整梯名义不超过账户总额度，运行中保存后下一次报价即生效。执行参数需停止实例后修改。",
+  "makerFractionRange": "须为大于0且不超过1的小数，最多18位小数",
+  "makerBridgeSlotsRange": "过桥位不能超过档数",
   "startInstanceFor": "启动 {{instance}}",
   "stopInstanceFor": "停止 {{instance}}"
 }
