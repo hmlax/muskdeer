@@ -1,5 +1,13 @@
 # 当前进度
 
+## 2026-12-07 运行中修改铺单参数：源码验证
+
+- 新增`instanceconfig.LiveMakerEdit`（market_maker仅depth/quantity_fraction/replacement_fraction/bridge_slots变化）与`CurrentMaker(id, revision)`。Console`UpdateInstance`对运行中实例的这类修改先按新参数执行与启动相同的`checkMaker`，证明随命令在管理事务内复核；该修改不递增修订、控制版本CAS加一并追加完整历史，运行中其他修改仍`ErrConflict`。strategy控制刷新读取当前参数（`makerState.venue`），目标计算使用配置副本；execution每轮`quoteSettings`读取账户政策与当前`bridge_slots`。
+- 迁移0008只替换`guard_instance_revision()`触发器函数：同修订改参数仅限market_maker且除`market_maker`外参数完全相同。`schemaformat.Match`要求8条账本，`Upgrade`从7条追加第8条，可重复执行。
+- 后台：运行中的market_maker可从详情编辑，执行参数锁定并原样回传（含杠杆快照）；铺单数量字段显示“盘口数量倍数（相对Binance）”，WashTrade比例标签不变。
+- 测试：LiveMakerEdit四项可在线、执行参数/schema/其他算法/非铺单模板不可；目标按在线档数1与倍数0.5生成且启动配置不变；Console集成覆盖停止时仅改铺单参数修订不变、运行中无证明/超额度/改执行参数拒绝、合规修改修订不变控制+1、CurrentMaker读新值、直接改执行参数被触发器拒绝及历史条数；迁移集成验证7→8条、重复升级、前7条逐字段不变，原账本断言改为8条。Console包共用一个测试库，状态筛选用例留下的运行实例令管理用例“新建实例未运行”断言在整包运行时失败（干净HEAD同样失败），改为只统计本用例创建的实例。go test -race（instanceconfig、strategy、execution、deer/migrate）、仅PostgreSQL的strategy/execution/portfolio native/catalogimport/instanceconfig及deer/migrate集成、make lint（0新增）、make contract-check、前端typecheck通过；deer/migrate中20个多进程用例需要Nacos/NATS，本次环境未提供，未运行完整make integration。
+- 未部署：dw业务库仍为7条账本。启用须停止四核心、经instanceupgrade追加0008，再配套更新四核心镜像与商户前端。
+
 ## 2026-12-05 撤单与批量调用分段统计：源码验证
 
 - himalaya适配器CancelQuote与SubmitQuoteBatch在调用方持有观察时记录建流/请求体/完成时间与阶段（批量沿用同一分发跟踪，未发出判定不变）；venue按实例累计`QUOTE_SEND_STATS`（发送池等待、建流、服务端往返、剩余期限、结果@阶段），每30秒输出并清零。

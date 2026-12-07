@@ -1,5 +1,13 @@
 # 做市铺单订单不落库
 
+## 运行中修改铺单参数（2026-12-07）
+
+- 商户后台的market_maker实例在运行中也可修改四项铺单参数：档数`depth`、相对Binance数量的倍数`quantity_fraction`、`replacement_fraction`、`bridge_slots`。只有这四项变化时`revision`不变，`requested_config_version`按CAS加一并追加完整参数历史，无需重启核心服务；停止状态下只改这四项同样不递增修订。运行中如同时修改执行参数（轮询间隔、操作期限、租约、杠杆快照）、模板/来源/绑定或其他参数，仍返回冲突，须停止后修改、递增修订并重启加载。
+- 运行中修改须先按新参数通过与启动相同的铺单检查（Console`checkMaker`：当前源盘口与账户快照下整梯名义不超过账户总额度），检查证明随命令在同一事务内复核；缺证明、检查不通过或证明过期均拒绝且不写入。后台运行中编辑时锁定执行参数，并原样回传已保存的执行参数（含杠杆快照）。
+- strategy：每个控制刷新周期（原PollInterval）用`instanceconfig.CurrentMaker(id, revision)`读取当前四项参数（同时作为启停读取），下一次行情推送按新档数与倍数计算目标；启动加载的`Venue`策略本身不被改写。execution：每轮在预算读取后读一次当前`bridge_slots`，决定整梯替换容量（档数+max(过桥位,档数)）；停用或修订已换时沿用加载值，每波配置检查照常拒绝发送。直发铺单本就整梯替换，`replacement_fraction`对其无效果，只随参数保存。
+- 生效时间：档数与倍数至多一个控制刷新周期后进入下一次目标，`bridge_slots`下一轮生效。倍数仍须≤1，计划目标上限40笔，单笔/总额度、自成交、新鲜度、单一写入者及UNKNOWN不重发不变；账户额度与杠杆仍由交易账户政策即时生效。
+- 数据库：迁移0008（`deer/migrate/schemaformat/0008_live_maker_parameters.sql`）只替换`guard_instance_revision()`触发器函数，不改写任何行。parameters变化而revision不变时，仅当模板为market_maker、新旧均含`market_maker`对象且除`market_maker`外的参数完全相同才放行；其余参数变化仍须revision+1，身份不可变、`management_change`与控制版本检查保持。四核心启动检查账本须为8条，部署须先停止四核心、经`instanceupgrade`显式升级，再配套更新四核心镜像；旧镜像在升级后的库上拒绝就绪。
+
 ## Himalaya 批量下单（2026-12-05）
 
 当前直发 market_maker 使用 SDK `BatchPlace`，含首次铺单、整梯替换、贴近最优价和撤后补单；仅有一笔时也发送单元素批量。撤单仍用原接口，网格、WashTrade 及历史订单路径保持。

@@ -35,12 +35,14 @@ export default function InstanceParametersDrawer({ current, onClose, onEdit, edi
 }) {
   const { t } = useTranslation('muskdeer');
   const parameters = current.parameters;
+  // A running maker may change its maker parameters live; other edits need a stopped instance.
+  const locked = !!current.desiredRunning && current.strategyType !== 'market_maker';
   return <Drawer open title={`${t('instanceDetails')} · ${current.instanceKey ?? current.symbol ?? ''}`}
     size={720} destroyOnHidden onClose={onClose}
     footer={<Space>
       <Button onClick={onClose}>{t('close')}</Button>
-      {onEdit && <Tooltip title={current.desiredRunning ? t('stopBeforeEdit') : undefined}>
-        <span><Button type="primary" disabled={!!current.desiredRunning} loading={editLoading} onClick={onEdit}>{t('edit')}</Button></span>
+      {onEdit && <Tooltip title={locked ? t('stopBeforeEdit') : undefined}>
+        <span><Button type="primary" disabled={locked} loading={editLoading} onClick={onEdit}>{t('edit')}</Button></span>
       </Tooltip>}
     </Space>}>
     <Alert type="info" title={t('readOnlyParametersNotice')} />
@@ -69,7 +71,7 @@ export default function InstanceParametersDrawer({ current, onClose, onEdit, edi
     }} />
     {parameters?.marketMaker && <ParameterSection title="market_maker" values={parameters.marketMaker} labels={{
       depth: 'depth',
-      quantityFraction: 'quantityFraction',
+      quantityFraction: 'makerQuantityFraction',
       replacementFraction: 'replacementFraction',
       bridgeSlots: 'bridgeSlots',
     }} />}

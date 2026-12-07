@@ -28,7 +28,7 @@ func checksum() string { return fmt.Sprintf("%x", sha256.Sum256([]byte(definitio
 
 // Match checks the complete consolidated ledger identity.
 func Match(rows []*model.SchemaMigration) bool {
-	return len(rows) == 7 && matchLongGrid(rows[:6]) && rows[6].Version == 7 && rows[6].Name == longGridParametersName && rows[6].Checksum == longGridParametersChecksum() && rows[6].DeleteAt == nil
+	return len(rows) == 8 && matchLongGridParameters(rows[:7]) && rows[7].Version == 8 && rows[7].Name == liveMakerParametersName && rows[7].Checksum == liveMakerParametersChecksum() && rows[7].DeleteAt == nil
 }
 
 func matchBaseline(row *model.SchemaMigration) bool {
@@ -44,7 +44,7 @@ func Check(ctx context.Context, db *gorm.DB) error {
 		return ErrHistory
 	}
 	var rows []*model.SchemaMigration
-	if err := db.WithContext(ctx).Model(&model.SchemaMigration{}).Order("version").Limit(8).Find(&rows).Error; err != nil {
+	if err := db.WithContext(ctx).Model(&model.SchemaMigration{}).Order("version").Limit(ledgerReadLimit).Find(&rows).Error; err != nil {
 		return errors.Join(ErrHistory, err)
 	}
 	if !Match(rows) {

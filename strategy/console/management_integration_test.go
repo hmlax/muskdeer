@@ -30,6 +30,7 @@ import (
 	"github.com/hmlax/muskdeer/deer/trading/instanceconfig"
 	"github.com/hmlax/muskdeer/deer/trading/native"
 	"github.com/hmlax/muskdeer/deer/trading/strategyregistry"
+	"github.com/hmlax/muskdeer/deer/trading/venueconfig"
 )
 
 func testDatabase(ctx context.Context, t *testing.T) *gorm.DB {
@@ -162,13 +163,14 @@ func TestManagementScopeCASAndStoppedStartup(t *testing.T) {
 		}
 		rows = append(rows, row)
 	}
+	// The package shares one database, so count only this test's instances.
 	active, err := instanceconfig.Load(ctx, db)
-	if err != nil || len(active) != 0 {
-		t.Fatalf("active=%d err=%v", len(active), err)
+	if err != nil || ownInstances(active, rows) != 0 {
+		t.Fatalf("active=%d err=%v", ownInstances(active, rows), err)
 	}
 	all, err := instanceconfig.LoadAll(ctx, db)
-	if err != nil || len(all) != 2 {
-		t.Fatalf("all=%d err=%v", len(all), err)
+	if err != nil || ownInstances(all, rows) != 2 {
+		t.Fatalf("all=%d err=%v", ownInstances(all, rows), err)
 	}
 	server := &Server{db: db}
 	actor := &pb.Actor{
@@ -193,6 +195,18 @@ func TestManagementScopeCASAndStoppedStartup(t *testing.T) {
 	}
 	verifyManagementTransitions(ctx, t, db, rows, accounts, parameters)
 }
+func ownInstances(loaded []*instanceconfig.Instance, rows []*strategy.StrategyInstance) int {
+	count := 0
+	for _, instance := range loaded {
+		for _, row := range rows {
+			if instance.ID == row.Id {
+				count++
+			}
+		}
+	}
+	return count
+}
+
 func verifyManagementTransitions(ctx context.Context, t *testing.T, db *gorm.DB, rows []*strategy.StrategyInstance, accounts []string, parameters *common.StrategyInstanceParameters) {
 	t.Helper()
 	command := instanceconfig.ManagementWrite{
@@ -249,8 +263,9 @@ func verifyManagementTransitions(ctx context.Context, t *testing.T, db *gorm.DB,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if changed.Revision != 2 || changed.Parameters.ManagementChange != nil {
-		t.Fatal("current config contaminated by historical audit")
+	// A maker-only edit is read live, so it keeps the revision (no restart).
+	if changed.Revision != 1 || changed.RequestedConfigVersion != 4 || changed.Parameters.ManagementChange != nil {
+		t.Fatalf("maker-only edit: revision=%d control=%d", changed.Revision, changed.RequestedConfigVersion)
 	}
 	var history []*strategy.StrategyConfigVersion
 	if err := db.WithContext(ctx).Model(&strategy.StrategyConfigVersion{}).Where("instance_id = ?", rows[0].Id).Order("version").Find(&history).Error; err != nil {
@@ -259,11 +274,91 @@ func verifyManagementTransitions(ctx context.Context, t *testing.T, db *gorm.DB,
 	if len(history) != 4 || history[3].Parameters.GetManagementChange().GetOperation() != instanceconfig.ManagementUpdate || history[1].CreatedBy != "user:2" {
 		t.Fatalf("incomplete management audit: %v", history)
 	}
+	verifyLiveMakerEdits(ctx, t, db, command, updated)
 	command.ID = rows[1].Id
 	command.ExpectedRevision = 1
 	command.ExpectedControlVersion = 1
+	command.Operation = instanceconfig.ManagementUpdate
+	command.Input = &common.StrategyInstanceInput{Parameters: updated}
 	if _, err := instanceconfig.Manage(ctx, db, command, nil); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("foreign account mutation=%v", err)
 	}
+}
+
+// verifyLiveMakerEdits starts from the stopped instance at revision 1,
+// control version 4, after a maker-only edit.
+func verifyLiveMakerEdits(ctx context.Context, t *testing.T, db *gorm.DB, command instanceconfig.ManagementWrite, current *common.StrategyInstanceParameters) {
+	t.Helper()
+	// Execution settings still need a new, restart-loaded revision.
+	slower := proto.CloneOf(current)
+	slower.Execution.PollIntervalMs = 300
+	command.Operation, command.ExpectedRevision, command.ExpectedControlVersion = instanceconfig.ManagementUpdate, 1, 4
+	command.Input = &common.StrategyInstanceInput{Parameters: slower}
+	changed, err := instanceconfig.Manage(ctx, db, command, nil)
+	if err != nil || changed.Revision != 2 || changed.RequestedConfigVersion != 5 {
+		t.Fatalf("execution edit=%v err=%v", changed, err)
+	}
+	command.Operation, command.ExpectedRevision, command.ExpectedControlVersion, command.Input = instanceconfig.ManagementStart, 2, 5, nil
+	if _, err := instanceconfig.Manage(ctx, db, command, nil); err != nil {
+		t.Fatal(err)
+	}
+	if maker, err := instanceconfig.CurrentMaker(ctx, db, command.ID, 2); err != nil || maker.GetDepth() != 10 {
+		t.Fatalf("running maker parameters=%v err=%v", maker, err)
+	}
+	live := proto.CloneOf(slower)
+	live.MarketMaker.Depth, live.MarketMaker.QuantityFraction = 5, "0.2"
+	command.Operation, command.ExpectedControlVersion = instanceconfig.ManagementUpdate, 6
+	command.Input = &common.StrategyInstanceInput{Parameters: live}
+	if _, err := instanceconfig.Manage(ctx, db, command, nil); !errors.Is(err, instanceconfig.ErrInvalid) {
+		t.Fatalf("running edit without a ladder check=%v", err)
+	}
+	var budget model.TradingAccountPolicy
+	if err := db.WithContext(ctx).Model(&model.TradingAccountPolicy{}).Where("account_id = ?", command.Accounts[0]).Take(&budget).Error; err != nil {
+		t.Fatal(err)
+	}
+	profile, err := venueconfig.ProfileFromBudget(&budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile.StrategyInstanceId = command.ID
+	check := &instanceconfig.StartCheck{PolicyUpdatedAt: budget.UpdateAt, Profile: profile, RequiredNotional: "1001", ValidUntilMs: time.Now().Add(time.Minute).UnixMilli()}
+	command.StartCheck = check
+	if _, err := instanceconfig.Manage(ctx, db, command, nil); !errors.Is(err, instanceconfig.ErrMakerBudget) {
+		t.Fatalf("running edit over the account total=%v", err)
+	}
+	restart := proto.CloneOf(live)
+	restart.Execution.OperationTimeoutMs = 1500
+	command.Input = &common.StrategyInstanceInput{Parameters: restart}
+	check.RequiredNotional = "900"
+	if _, err := instanceconfig.Manage(ctx, db, command, nil); !errors.Is(err, instanceconfig.ErrConflict) {
+		t.Fatalf("running execution edit=%v", err)
+	}
+	command.Input = &common.StrategyInstanceInput{Parameters: live}
+	changed, err = instanceconfig.Manage(ctx, db, command, nil)
+	if err != nil || changed.Revision != 2 || changed.RequestedConfigVersion != 7 || !changed.DesiredRunning {
+		t.Fatalf("live maker edit=%v err=%v", changed, err)
+	}
+	if maker, err := instanceconfig.CurrentMaker(ctx, db, command.ID, 2); err != nil || maker.GetDepth() != 5 || maker.GetQuantityFraction() != "0.2" {
+		t.Fatalf("live maker parameters=%v err=%v", maker, err)
+	}
+	if maker, err := instanceconfig.CurrentMaker(ctx, db, command.ID, 1); err != nil || maker != nil {
+		t.Fatalf("an older revision read live parameters: %v %v", maker, err)
+	}
+	// The database still refuses any other edit that keeps the revision.
+	hidden := proto.CloneOf(live)
+	hidden.Execution.PollIntervalMs = 400
+	err = db.WithContext(ctx).Model(&strategy.StrategyInstance{}).Where("id = ?", command.ID).Select("Parameters").Updates(&strategy.StrategyInstance{Parameters: hidden}).Error
+	if err == nil || !strings.Contains(err.Error(), "next instance revision") {
+		t.Fatalf("execution edit kept the revision: %v", err)
+	}
+	var history []*strategy.StrategyConfigVersion
+	if err := db.WithContext(ctx).Model(&strategy.StrategyConfigVersion{}).Where("instance_id = ?", command.ID).Order("version").Find(&history).Error; err != nil {
+		t.Fatal(err)
+	}
+	last := history[len(history)-1]
+	if len(history) != 7 || last.Version != 7 || last.Parameters.GetMarketMaker().GetDepth() != 5 || last.Parameters.GetManagementChange().GetOperation() != instanceconfig.ManagementUpdate {
+		t.Fatalf("live edit audit=%v", last)
+	}
+	command.StartCheck = nil
 }
 func fmtKey(index int) string { return "console-maker-" + strconv.Itoa(index) }

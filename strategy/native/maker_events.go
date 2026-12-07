@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 	"gorm.io/gorm"
 
 	"github.com/hmlax/muskdeer/deer/logging"
@@ -43,11 +44,25 @@ func directMakerWorker(cfg *venueconfig.RuntimeConfig) bool {
 // authorizes an SDK operation: execution re-checks configuration, budget and
 // fresh matching state for every admitted plan and every send.
 type makerState struct {
-	active      bool
-	profile     *commonv1.VenueProfilePolicy
+	active  bool
+	profile *commonv1.VenueProfilePolicy
+	// venue carries the instance's current depth and quantity fraction, read
+	// with the control state; nil keeps the worker's startup policy.
+	venue       *commonv1.VenuePolicy
 	snapshot    *commonv1.VenueSnapshot
 	readErr     error
 	usableUntil time.Time
+}
+
+// config is the worker configuration with this observation's current maker
+// parameters; the worker's own startup configuration is never modified.
+func (s *makerState) config(cfg *venueconfig.RuntimeConfig) *venueconfig.RuntimeConfig {
+	if s.venue == nil {
+		return cfg
+	}
+	current := *cfg
+	current.Venue = s.venue
+	return &current
 }
 
 func (s *makerState) usable(now time.Time) bool {
@@ -232,6 +247,14 @@ func runDirectMaker(ctx context.Context, db *gorm.DB, factory *rpcclient.Factory
 	}
 }
 
+// liveVenue applies the instance's current depth and quantity fraction to the
+// worker's startup policy; nothing else in that policy changes without a restart.
+func liveVenue(startup *commonv1.VenuePolicy, maker *commonv1.DepthMakerParameters) *commonv1.VenuePolicy {
+	venue := proto.CloneOf(startup)
+	venue.Depth, venue.QuantityFraction = maker.Depth, maker.QuantityFraction
+	return venue
+}
+
 // streamMakerBooks owns the book subscription and reconnects after a bounded
 // wait. Errors are forwarded without blocking; nil marks a received frame.
 func streamMakerBooks(ctx context.Context, factory *rpcclient.Factory, symbol string, interval time.Duration, books chan *commonv1.VenueBook, failures chan<- error) {
@@ -277,17 +300,20 @@ func observeDirectMaker(ctx context.Context, db *gorm.DB, factory *rpcclient.Fac
 	started := time.Now()
 	op, cancel := context.WithTimeout(ctx, cfg.OperationTimeout)
 	defer cancel()
-	active, err := instanceconfig.Active(op, db, cfg.InstanceID, cfg.Revision)
+	// Maker parameters are live: an admin edit that changes only them keeps
+	// the revision and applies from this refresh on, without a restart.
+	maker, err := instanceconfig.CurrentMaker(op, db, cfg.InstanceID, cfg.Revision)
 	if err != nil {
 		return nil, err
 	}
 	state := &makerState{
-		active:      active,
+		active:      maker != nil,
 		usableUntil: started.Add(cfg.PollInterval + cfg.OperationTimeout),
 	}
-	if !active {
+	if maker == nil {
 		return state, nil
 	}
+	state.venue = liveVenue(cfg.Venue, maker)
 	if state.profile, err = venueconfig.CurrentProfile(op, db, startup); err != nil {
 		return nil, err
 	}
@@ -303,7 +329,7 @@ func proposeDirectMaker(ctx context.Context, factory *rpcclient.Factory, cfg *ve
 	ctx, span := factory.StartOperation(ctx, "strategy.quote")
 	span.SetAttributes(attribute.String("market.symbol", state.profile.Symbol), attribute.String("strategy.trigger", trigger))
 	defer func() { tracing.RecordError(ctx, result); span.End() }()
-	targets, err := rules.targets(ctx, cfg, state.profile, book, state.snapshot, state.readErr)
+	targets, err := rules.targets(ctx, state.config(cfg), state.profile, book, state.snapshot, state.readErr)
 	if err != nil {
 		return makerFailed(makerStageTargets, err)
 	}

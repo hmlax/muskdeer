@@ -78,7 +78,7 @@ export default function Instances() {
       const current = await getMuskdeerInstance(details.id);
       if (sequence !== detailSequence.current) return;
       setDetails(current);
-      if (current.desiredRunning) {
+      if (current.desiredRunning && current.strategyType !== 'market_maker') {
         message.warning(t('stopBeforeEdit'));
         return;
       }

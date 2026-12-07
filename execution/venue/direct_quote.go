@@ -8,9 +8,11 @@ import (
 	"github.com/shopspring/decimal"
 	"google.golang.org/protobuf/proto"
 
+	commonmodelv1 "github.com/hmlax/muskdeer/deer/pb/common/model/v1"
 	common "github.com/hmlax/muskdeer/deer/pb/common/v1"
 	model "github.com/hmlax/muskdeer/deer/pb/strategy/model/v1"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
+	"github.com/hmlax/muskdeer/deer/trading/instanceconfig"
 	"github.com/hmlax/muskdeer/deer/trading/native"
 	"github.com/hmlax/muskdeer/deer/trading/strategyregistry"
 	"github.com/hmlax/muskdeer/execution/venue/gateway"
@@ -39,6 +41,35 @@ func (r *Runtime) replacementFraction(full bool) decimal.Decimal {
 		return fullReplacementFraction
 	}
 	return r.cfg.ReplacementFraction
+}
+
+// quoteSettings reads the round's account policy and the instance's current
+// bridge slots. A missing or disabled policy refuses new risk.
+func (r *Runtime) quoteSettings(ctx context.Context, account string) (*commonmodelv1.TradingAccountPolicy, uint32, error) {
+	budget, err := r.store.Budget(ctx, account)
+	if err != nil || !budget.Enabled {
+		return nil, 0, ErrRiskLimit
+	}
+	bridgeSlots, err := r.liveBridgeSlots(ctx)
+	if err != nil {
+		return nil, 0, quoteFailed(quoteStepObservation, err)
+	}
+	return budget, bridgeSlots, nil
+}
+
+// liveBridgeSlots reads the instance's current bridge slots once per round.
+// A maker-only admin edit keeps the revision and applies here without a
+// restart. A stopped or replaced instance keeps the loaded value: the
+// per-wave configuration check refuses its sends anyway.
+func (r *Runtime) liveBridgeSlots(ctx context.Context) (uint32, error) {
+	if !r.directMaker() || r.db == nil {
+		return r.cfg.BridgeSlots, nil
+	}
+	maker, err := instanceconfig.CurrentMaker(ctx, r.db, r.cfg.InstanceID, r.cfg.Revision)
+	if err != nil || maker == nil {
+		return r.cfg.BridgeSlots, err
+	}
+	return maker.BridgeSlots, nil
 }
 
 func (r *Runtime) quoteCutover(configured bool) bool {

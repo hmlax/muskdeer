@@ -132,3 +132,25 @@ func TestMakerTargetRulesDoNotBypassAdmissionOrInventoryInputs(t *testing.T) {
 		})
 	}
 }
+
+// Targets follow the depth and quantity multiple read on the latest control
+// refresh; the worker's startup policy stays as loaded.
+func TestMakerTargetsUseLiveMakerParameters(t *testing.T) {
+	t.Parallel()
+	cfg, profile, book, snapshot := targetRuleFixture()
+	book.Bids = append(book.Bids, &common.VenueLevel{Price: "100.0", Quantity: "0.1"})
+	book.Asks = append(book.Asks, &common.VenueLevel{Price: "100.3", Quantity: "0.1"})
+	rules := &targetRules{}
+	targets, err := rules.targets(t.Context(), (&makerState{}).config(cfg), profile, book, snapshot, nil)
+	if err != nil || len(targets) != 4 || targets[0].Quantity != "0.01" {
+		t.Fatalf("startup targets=%v err=%v", targets, err)
+	}
+	state := &makerState{venue: liveVenue(cfg.Venue, &common.DepthMakerParameters{Depth: 1, QuantityFraction: "0.5", ReplacementFraction: "1", BridgeSlots: 1})}
+	targets, err = rules.targets(t.Context(), state.config(cfg), profile, book, snapshot, nil)
+	if err != nil || len(targets) != 2 || targets[0].Price != "100.1" || targets[0].Quantity != "0.05" || targets[1].Quantity != "0.05" {
+		t.Fatalf("live targets=%v err=%v", targets, err)
+	}
+	if cfg.Venue.Depth != 20 || cfg.Venue.QuantityFraction != "0.1" {
+		t.Fatalf("startup policy changed: %v", cfg.Venue)
+	}
+}

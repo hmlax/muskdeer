@@ -71,7 +71,7 @@ func Upgrade(ctx context.Context, db *gorm.DB) error {
 			return err
 		}
 		var rows []*model.SchemaMigration
-		if err := schemaDB(ctx, tx).Model(&model.SchemaMigration{}).Order("version").Limit(8).Find(&rows).Error; err != nil {
+		if err := schemaDB(ctx, tx).Model(&model.SchemaMigration{}).Order("version").Limit(ledgerReadLimit).Find(&rows).Error; err != nil {
 			return err
 		}
 		if Match(rows) {
@@ -143,7 +143,12 @@ func Upgrade(ctx context.Context, db *gorm.DB) error {
 				return err
 			}
 		}
-		return upgradeLongGridParameters(ctx, tx)
+		if len(rows) < 7 {
+			if err := upgradeLongGridParameters(ctx, tx); err != nil {
+				return err
+			}
+		}
+		return upgradeLiveMakerParameters(ctx, tx)
 
 	})
 }
@@ -156,5 +161,5 @@ func schemaDB(ctx context.Context, db *gorm.DB) *gorm.DB {
 }
 
 func supportedUpgradeHistory(rows []*model.SchemaMigration) bool {
-	return matchLongGrid(rows) || matchMatching(rows) || matchReservation(rows) || matchConsole(rows) || matchUnlimited(rows) || len(rows) == 1 && matchBaseline(rows[0])
+	return matchLongGridParameters(rows) || matchLongGrid(rows) || matchMatching(rows) || matchReservation(rows) || matchConsole(rows) || matchUnlimited(rows) || len(rows) == 1 && matchBaseline(rows[0])
 }

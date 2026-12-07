@@ -52,8 +52,15 @@ func validateStartCheck(budget *model.TradingAccountPolicy, proof *StartCheck, n
 	return nil
 }
 
+// validateManagementStart pins a maker start, and a live parameter edit of a
+// running maker, to a fresh console check of the ladder against the account
+// total. A running edit without that check is refused.
 func validateManagementStart(row *strategy.StrategyInstance, budget *model.TradingAccountPolicy, command ManagementWrite) error {
-	if command.Operation != ManagementStart || command.StartCheck == nil {
+	running := command.Operation == ManagementUpdate && row.DesiredRunning
+	if running && command.StartCheck == nil {
+		return ErrInvalid
+	}
+	if command.Operation != ManagementStart && !running || command.StartCheck == nil {
 		return nil
 	}
 	if command.StartCheck.Profile.GetStrategyInstanceId() != row.Id {

@@ -373,9 +373,9 @@ func (r *Runtime) reconcile(ctx context.Context, profile *commonv1.VenueProfileP
 	if err != nil {
 		return nil, quoteFailed(quoteStepSource, err)
 	}
-	budget, err := r.store.Budget(ctx, lease.Key.AccountID)
-	if err != nil || !budget.Enabled {
-		return nil, ErrRiskLimit
+	budget, bridgeSlots, err := r.quoteSettings(ctx, lease.Key.AccountID)
+	if err != nil {
+		return nil, err
 	}
 	cutover := r.quoteCutover(budget.CutoverCompleted)
 	result := &executionvenuev1.QuoteResult{State: native.StateRecovering}
@@ -403,7 +403,7 @@ func (r *Runtime) reconcile(ctx context.Context, profile *commonv1.VenueProfileP
 		startedAt:   started,
 		profile:     profile,
 		plan:        plan,
-		bridgeSlots: r.cfg.BridgeSlots,
+		bridgeSlots: bridgeSlots,
 		lease:       lease,
 		// The direct maker replaces its whole ladder per round.
 		fullReplacement: r.directMaker(),

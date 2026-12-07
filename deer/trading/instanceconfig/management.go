@@ -191,7 +191,13 @@ func applyManagement(ctx context.Context, tx *gorm.DB, row *model.StrategyInstan
 		if err := guardLongGridEdit(ctx, tx, row); err != nil {
 			return err
 		}
-		if row.DesiredRunning || row.Revision == math.MaxInt64 || command.Input == nil {
+		if row.Revision == math.MaxInt64 || command.Input == nil {
+			return ErrConflict
+		}
+		// Maker-only edits are read live by running processes; anything else
+		// still needs a stopped instance and a restart-loaded revision.
+		live := LiveMakerEdit(row.Template, row.Parameters, command.Input.Parameters)
+		if row.DesiredRunning && !live {
 			return ErrConflict
 		}
 		in := &common.StrategyInstanceInput{
@@ -214,7 +220,9 @@ func applyManagement(ctx context.Context, tx *gorm.DB, row *model.StrategyInstan
 			}
 		}
 		row.Parameters = in.Parameters
-		row.Revision++
+		if !live {
+			row.Revision++
+		}
 		row.RequestedConfigVersion++
 	case ManagementStart, ManagementStop:
 		row.DesiredRunning = command.Operation == ManagementStart

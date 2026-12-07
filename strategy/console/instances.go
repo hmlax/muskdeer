@@ -9,6 +9,7 @@ import (
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"gorm.io/gorm"
 
 	commonmodel "github.com/hmlax/muskdeer/deer/pb/common/model/v1"
@@ -257,7 +258,9 @@ func (s *Server) CreateInstance(ctx context.Context, in *pb.CreateInstanceReques
 	})
 }
 
-// UpdateInstance changes the parameters of a stopped instance using version checks.
+// UpdateInstance changes parameters using version checks. A running maker may
+// change only its live maker parameters, and only after the new ladder passes
+// the same check as a start; every other edit needs a stopped instance.
 func (s *Server) UpdateInstance(ctx context.Context, in *pb.UpdateInstanceRequest) (*pb.Instance, error) {
 	if err := s.authorize(ctx, in.GetActor(), true); err != nil {
 		return nil, err
@@ -266,13 +269,36 @@ func (s *Server) UpdateInstance(ctx context.Context, in *pb.UpdateInstanceReques
 	if err != nil {
 		return nil, err
 	}
-	return s.manage(ctx, in.Actor, instanceconfig.ManagementWrite{
+	command := instanceconfig.ManagementWrite{
 		Operation:              instanceconfig.ManagementUpdate,
 		ID:                     in.Id,
 		ExpectedRevision:       in.ExpectedRevision,
 		ExpectedControlVersion: in.ExpectedControlVersion,
 		Input:                  &common.StrategyInstanceInput{Parameters: p},
-	})
+	}
+	row, err := s.row(ctx, in.Actor, in.Id)
+	if err != nil {
+		return nil, err
+	}
+	if row.DesiredRunning && instanceconfig.LiveMakerEdit(row.Template, row.Parameters, p) {
+		if row.Revision != in.ExpectedRevision || row.RequestedConfigVersion != in.ExpectedControlVersion {
+			return nil, status.Error(codes.Aborted, instanceconfig.ErrConflict.Error())
+		}
+		if err := instanceconfig.Validate(domain.StrategyTemplate(row.Template), row.Implementation, p); err != nil {
+			return nil, status.Error(codes.InvalidArgument, messageInvalid)
+		}
+		candidate := proto.CloneOf(row)
+		candidate.Parameters = p
+		check, proof, err := s.checkMaker(ctx, candidate)
+		if err != nil {
+			return nil, err
+		}
+		if !check.CanStart {
+			return nil, makerCheckError(check.Reason, check.Message)
+		}
+		command.StartCheck = proof
+	}
+	return s.manage(ctx, in.Actor, command)
 }
 
 // SetInstanceRunning changes the requested running state without hot reloading parameters.

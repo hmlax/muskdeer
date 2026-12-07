@@ -22,8 +22,11 @@ export default function InstanceForm({ current, onClose, onSaved }: Props) {
   const decimal = (group: 'marketMaker' | 'grid' | 'longGrid' | 'washTrade', name: string, label = name) => (
     <ProFormText key={name} name={['parameters', group, name]} label={t(label)} rules={decimalRules} />
   );
+  // A running maker takes only maker-parameter edits, applied live; execution settings stay locked.
+  const live = !!current?.desiredRunning;
   const integer = (group: 'execution' | 'marketMaker' | 'grid' | 'washTrade', name: string, min = 0) => (
-    <ProFormDigit key={name} name={['parameters', group, name]} label={t(name)} rules={required} fieldProps={{ min, max: Number.MAX_SAFE_INTEGER, precision: 0 }} />
+    <ProFormDigit key={name} name={['parameters', group, name]} label={t(name)} rules={required} disabled={live && group === 'execution'}
+      fieldProps={{ min, max: Number.MAX_SAFE_INTEGER, precision: 0 }} />
   );
   const initial: Values = current ? { ...current, kind: current.strategyType ?? '', parameters: { ...current.parameters, execution: { ...current.parameters?.execution, leverage: current.accountLeverage ?? current.parameters?.execution?.leverage } } } : {
     kind: 'market_maker', implementation: 'depth_maker_v1', marketDataSource: 'binance', templateRevision: 1,
@@ -42,11 +45,13 @@ export default function InstanceForm({ current, onClose, onSaved }: Props) {
       onFinish={async (values) => {
         try {
           const parameters = selectedParameters(values.kind, values.parameters ?? {}, values.implementation);
+          // A live edit must leave the stored execution settings untouched; the form shows the account leverage instead.
+          if (live) parameters.execution = current?.parameters?.execution;
           await save.mutateAsync({ current, draft: { instanceKey: values.instanceKey, templateId: values.templateId, templateRevision: values.templateRevision, accountId: values.accountId, instrumentId: values.instrumentId, marketDataSource: values.marketDataSource, parameters } });
           message.success(t('saved')); onSaved(); onClose(); return true;
         } catch (error) { console.error('Save instance failed', error); message.error(t('failed')); return false; }
       }}>
-      <Alert type="info" title={t('parameterNotice')} />
+      <Alert type="info" title={t(live ? 'liveMakerEditNotice' : 'parameterNotice')} />
       <Divider>{t('identity')}</Divider>
       <ProFormText name="instanceKey" label={t('instanceKey')} disabled={!!current} rules={required} />
       <ProFormSelect name="templateId" label={t('templateId')} disabled={!!current} rules={required}
@@ -69,7 +74,7 @@ export default function InstanceForm({ current, onClose, onSaved }: Props) {
       <Alert type="info" title={t('accountLeverageNotice')} />
       <Divider>{t('parameters')}</Divider>
       <ProFormDependency name={['kind', 'implementation']}>{({ kind, implementation }) => kind === 'market_maker' ? <>
-        {integer('marketMaker', 'depth', 1)}{decimal('marketMaker', 'quantityFraction')}{decimal('marketMaker', 'replacementFraction')}{integer('marketMaker', 'bridgeSlots')}
+        {integer('marketMaker', 'depth', 1)}{decimal('marketMaker', 'quantityFraction', 'makerQuantityFraction')}{decimal('marketMaker', 'replacementFraction')}{integer('marketMaker', 'bridgeSlots')}
       </> : kind === 'grid' && implementation === longGridImplementation ? <>
         <Alert type="info" title={t('longGridNotice')} />
         {decimal('longGrid', 'spacingFraction')}{decimal('longGrid', 'stopLossFraction')}

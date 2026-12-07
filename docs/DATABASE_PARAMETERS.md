@@ -1,5 +1,7 @@
 # 数据库业务执行参数
 
+2026-12-07：market_maker实例的四项铺单参数（depth、quantity_fraction、replacement_fraction、bridge_slots）为启动快照规则的第二个例外。只有这四项变化时不递增修订、运行中也可在商户后台修改（须先通过新参数的铺单额度检查），strategy每个控制刷新周期、execution每轮读取当前值，无需重启；其他参数仍须停止、递增修订并重启加载。需要迁移0008放宽修订触发器，见[直发铺单](DIRECT_MAKER_QUOTES.md#运行中修改铺单参数2026-12-07)。
+
 2026-11-23：账户三项实时参数为本文件启动快照规则的明确例外。总名义额度、单笔名义额度、杠杆由TradingAccountPolicy当前行权威提供，后台保存后用于所有关联实例的后续报价/委托；实例execution.leverage仅保留参数保存时快照，后台另示当前账户杠杆。账户身份/品种/来源/交易精度不在此编辑范围；其他算法参数仍显式重启加载。修改总额度不能低于新鲜撮合观察的敞口，有持仓或挂单时不能改杠杆；已有订单/持仓不被保存操作直接修改。
 
 所有具体业务执行参数均以 PostgreSQL 为权威。Nacos 的 `data.yaml` 仅定义 PostgreSQL、Redis、JetStream 和 `venue_connection` 连接，`service.yaml` 定义服务身份、监听、TLS、日志和生命周期。两份文档都不接受 `business`，即使是空对象或关闭状态也拒绝。
