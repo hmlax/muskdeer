@@ -35,7 +35,7 @@ func (r *Runtime) rememberQuotePlan(profile *common.VenueProfilePolicy, plan *ex
 		if r.store.matching {
 			until = time.Now().Add(maximumOperationTimeout).UnixMilli()
 		} else {
-			until = min(plan.Strategy.ExpiresAtMs, time.Now().Add(r.cfg.Venue.LeaseTtl.AsDuration()).UnixMilli())
+			until = min(plan.Strategy.ExpiresAtMs, time.Now().Add(r.settings().Venue.LeaseTtl.AsDuration()).UnixMilli())
 		}
 	}
 	r.plans[AccountID(profile.UserId, profile.FundId)].Store(until)

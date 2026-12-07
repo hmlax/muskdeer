@@ -2,14 +2,12 @@ package venue
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	"gorm.io/gorm"
 
 	model "github.com/hmlax/muskdeer/deer/pb/strategy/model/v1"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
-	"github.com/hmlax/muskdeer/deer/trading/native"
 )
 
 const washControlAge = 2 * time.Second
@@ -19,37 +17,8 @@ type washControl struct {
 	observed time.Time
 }
 
-// This control-plane loop is independent of all subscribed trade processing.
-// One configuration read refreshes all current WashTrade enable/revision flags.
-func (r *Instances) watchWashControls(ctx context.Context) error {
-	var children []*Runtime
-	for _, child := range r.ordered {
-		if child.cfg.Template == domain.StrategyTemplateWashTrade {
-			children = append(children, child)
-		}
-	}
-	if len(children) == 0 {
-		<-ctx.Done()
-		return ctx.Err()
-	}
-	failed := false
-	for ctx.Err() == nil {
-		op, cancel := context.WithTimeout(ctx, min(r.timeout, time.Second))
-		err := refreshWashControls(op, children[0].db, children)
-		cancel()
-		if err != nil && !failed && ctx.Err() == nil {
-			if err := children[0].logger.LogAttrs(ctx, slog.LevelWarn, native.StateRecovering, slog.String("component", "wash_control")); err != nil {
-				return err
-			}
-		}
-		failed = err != nil
-		if err := native.Wait(ctx, 500*time.Millisecond); err != nil {
-			return err
-		}
-	}
-	return ctx.Err()
-}
-
+// refreshWashControls reads all current WashTrade enable/revision flags in
+// one query; the trade path only reads the stored flags.
 func refreshWashControls(ctx context.Context, db *gorm.DB, children []*Runtime) error {
 	ids := make([]int64, 0, len(children))
 	for _, child := range children {

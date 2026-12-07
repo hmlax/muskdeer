@@ -55,8 +55,6 @@ export default function Instances() {
     detailSequence.current += 1;
     setDetails(undefined);
   };
-  // A running maker edits its maker parameters live; any other running strategy must be stopped first.
-  const editLocked = (row: MuskdeerInstance) => !!row.desiredRunning && row.strategyType !== 'market_maker';
   const openDetails = async (row: MuskdeerInstance) => {
     if (!row.id || viewing !== undefined) return;
     const sequence = ++detailSequence.current;
@@ -77,10 +75,6 @@ export default function Instances() {
     setLoadingEditor(row.id);
     try {
       const current = await getMuskdeerInstance(row.id);
-      if (editLocked(current)) {
-        message.warning(t('stopBeforeEdit'));
-        return;
-      }
       setEditor({ current });
     } catch (error) {
       console.error('Load editable instance parameters failed', error);
@@ -127,9 +121,7 @@ export default function Instances() {
     </Tooltip> },
     { title: t('actions'), valueType: 'option', width: 320, fixed: 'right', render: (_, row) => <Space wrap>
       {allowed('view') && <Button type="link" disabled={viewing !== undefined} loading={viewing === row.id} onClick={() => void openDetails(row)}>{t('instanceDetails')}</Button>}
-      {allowed('update') && <Tooltip title={editLocked(row) ? t('stopBeforeEdit') : undefined}>
-        <span><Button type="link" disabled={editLocked(row) || loadingEditor !== undefined} loading={loadingEditor === row.id} onClick={() => void openEditor(row)}>{t('edit')}</Button></span>
-      </Tooltip>}
+      {allowed('update') && <Button type="link" disabled={loadingEditor !== undefined} loading={loadingEditor === row.id} onClick={() => void openEditor(row)}>{t('edit')}</Button>}
       {allowed('view') && row.strategyType === 'market_maker' && <Button type="link" onClick={() => setChecking(row)}>{t('checkMaker')}</Button>}
       {allowed('cancel') && row.strategyType !== 'wash_trade' && <Button type="link" danger disabled={row.desiredRunning || busy} onClick={() => act(row, 'cancel')}>{t('cancelOrders')}</Button>}
     </Space> },

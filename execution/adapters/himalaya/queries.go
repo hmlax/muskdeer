@@ -22,7 +22,7 @@ func (c *Client) FindKnown(ctx context.Context, scope Scope, id uint64, basePrec
 		scope.UserID <= 0 || scope.FundID <= 0 || !validSymbol(scope.Symbol) {
 		return nil, ErrInvalidSubmit
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	response, err := c.sdk.Raw().ListOrders(op, &pb.ListOrdersRequest{
 		UserId:  scope.UserID,
@@ -57,7 +57,7 @@ func (c *Client) Ping(ctx context.Context) error {
 	if c == nil || c.sdk == nil || ctx == nil {
 		return ErrInvalidConfig
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	_, err := c.sdk.Ping(op)
 	return err
@@ -68,7 +68,7 @@ func (c *Client) readSDK(ctx context.Context, scope Scope) (*SDKSnapshot, error)
 	if c == nil || c.sdk == nil || ctx == nil || scope.UserID <= 0 || scope.FundID <= 0 || !validSymbol(scope.Symbol) {
 		return nil, ErrInvalidConfig
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	started := time.Now()
 	market, reused := c.cachedMarket(scope.Symbol)
@@ -141,7 +141,7 @@ func (c *Client) ReadOrders(ctx context.Context, scope Scope) ([]*commonv1.Venue
 	if c == nil || c.sdk == nil || ctx == nil || scope.UserID <= 0 || scope.FundID <= 0 || !validSymbol(scope.Symbol) {
 		return nil, ErrInvalidConfig
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	// Cancellation needs order identity and quantity scales, not a trading
 	// balance/position snapshot. A failed risk read must not block this query.

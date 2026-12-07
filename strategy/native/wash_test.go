@@ -87,7 +87,7 @@ func TestWashSubscriptionCalculatesLatestTradeAndJoinsReceiver(t *testing.T) {
 		sent := make(chan *execution.WashTradeRequest, 10)
 		done := make(chan error, 1)
 		go func() {
-			done <- subscribeWash(ctx, cfg, "BTCUSDT", marketClient, func(_ context.Context, v *execution.WashTradeRequest) error { sent <- v; return nil }, logger)
+			done <- subscribeWash(ctx, newWashLive(cfg), "BTCUSDT", marketClient, func(_ context.Context, v *execution.WashTradeRequest) error { sent <- v; return nil }, logger)
 		}()
 		synctest.Wait()
 		for _, id := range []string{"40", "41", "42"} {

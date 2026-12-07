@@ -1,5 +1,12 @@
 # 当前进度
 
+## 2026-12-07 全部运行参数运行中可改：源码验证
+
+- 规则：`instanceconfig.LiveEdit`（替代`LiveMakerEdit`）放行执行时序、铺单/网格/长网格整段及WashTrade数量上限/倍数/间隔的修改，不递增修订；`MakerLadderEdit`判定运行中是否需铺单检查。`LiveSettings(startup, parameters)`返回应用当前值的启动配置副本（拒绝跨类型及WashTrade模式变化），strategy与execution共用。迁移0009替换修订触发器，账本9条。
+- strategy：铺单观察、网格/长网格tick读取当前参数；WashTrade每进程一个500ms控制循环（`CurrentParametersFor`一次查询），事件路径只读内存，采样结构变化时重建订阅。execution：`watchControls`每500ms一次查询刷新全部子实例`settings()`，WashTrade、网格、长网格、每轮期限、计划有效期读当前值；共享SDK会话调用上限跟随当前最大操作期限（适配器`SetOperationTimeout`，SDK内部上限5秒）。
+- 后台：运行中全部策略可编辑，执行时序可改，WashTrade模式锁定，合并回传表单未显示的已保存值，运行中保留已保存的杠杆快照。
+- 测试：LiveEdit/LiveSettings各类型可改与不可改项；strategy铺单跟随在线轮询间隔、WashTrade按在线数量与间隔重建；execution按在线数量校验WashTrade、会话上限跟随最长期限（1秒下限）、适配器上限范围；集成：运行中修改到达execution一次刷新内生效且修订不变、停止后结构修改不影响旧进程、长网格持仓中改间距只作用于下一次动作、运行中改杠杆冲突，Console运行中改时序/铺单与触发器拒绝改杠杆，迁移8→9；前端运行中编辑与回传测试。go test -race（execution、strategy、deer/trading、deer/migrate）、仅PostgreSQL的execution/strategy/deer/trading/portfolio/market集成全套及deer/migrate/instancemove集成（race）通过；deer/migrate中需Nacos/NATS的多进程用例未运行，`TestStrategyControllerQuotesProtectsAndWaitsForTerminalStop`按时序断言偶发失败（干净HEAD 6次失败1次，主目录6次失败2次），与本次改动无关。前端153项、typecheck、相关文件lint，make lint 0新增、make contract-check通过。
+
 ## 2026-12-07 保证金不足时铺单轮换退旧
 
 - 根因：dw上SOL倍数0.5后可用余额只够一套梯子。首笔替换单被保证金拒绝时，基础容量内令整轮fill失败进入保护（保护保留全部不交叉旧单），额外容量内安静结束且退旧以目标档数为下限，旧梯不撤、新梯不铺；失败日志只在转入失败时输出，故约20分钟无任何SOL轮次日志。

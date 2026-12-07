@@ -34,7 +34,7 @@ type washSourceJob struct {
 	timing washflow.Timing
 }
 
-func followWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbol string, updates <-chan *washObservation, failure <-chan error, send func(context.Context, *pb.WashTradeRequest) error, logger *logging.Logger) error {
+func followWashSource(ctx context.Context, live *washLive, symbol string, updates <-chan *washObservation, failure <-chan error, send func(context.Context, *pb.WashTradeRequest) error, logger *logging.Logger) error {
 	work, cancel := context.WithCancel(ctx)
 	jobs := make(chan *washSourceJob)
 	completed := make(chan error, values.WashSourceConcurrency)
@@ -47,7 +47,7 @@ func followWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbo
 					return
 				case job := <-jobs:
 					// At most four results can remain after the coordinator stops.
-					completed <- dispatchWashSource(work, cfg, job, send)
+					completed <- dispatchWashSource(work, live.settings(), job, send)
 				}
 			}
 		})
@@ -58,6 +58,10 @@ func followWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbo
 	var sourceErr error
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
+	// A live change to sampling stops new admissions; sent requests drain
+	// under their own deadlines before the worker resubscribes.
+	sampling := time.NewTicker(washControlInterval)
+	defer sampling.Stop()
 	for {
 		if sourceErr != nil && inflight == 0 {
 			return sourceErr
@@ -77,8 +81,12 @@ func followWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbo
 		case err := <-completed:
 			inflight--
 			recordWashSourceResult(stats, err)
+		case <-sampling.C:
+			if follow, _ := washSampling(live.settings()); !follow && sourceErr == nil {
+				sourceErr, failure = errWashRestructure, nil
+			}
 		case observation := <-incoming:
-			job := prepareWashSource(ctx, cfg, symbol, observation, stats)
+			job := prepareWashSource(ctx, live.settings(), symbol, observation, stats)
 			if job == nil {
 				continue
 			}
@@ -103,7 +111,8 @@ func followWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbo
 
 // Each source identity is consumed once before calling the SDK. A lost reply
 // never retries it; later events retain their own original freshness deadline.
-func publishWashSource(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbol string, observation *washObservation, send func(context.Context, *pb.WashTradeRequest) error, stats *washSourceStats) {
+func publishWashSource(ctx context.Context, live *washLive, symbol string, observation *washObservation, send func(context.Context, *pb.WashTradeRequest) error, stats *washSourceStats) {
+	cfg := live.settings()
 	job := prepareWashSource(ctx, cfg, symbol, observation, stats)
 	if job == nil {
 		return

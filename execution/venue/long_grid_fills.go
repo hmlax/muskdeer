@@ -60,7 +60,7 @@ func (r *Runtime) applyGridFill(ctx context.Context, action *model.LongGridActio
 			if err != nil {
 				return err
 			}
-			if err := gridApplyLots(state, action, filled, notional, r.cfg.LongGrid); err != nil {
+			if err := gridApplyLots(state, action, filled, notional, r.settings().LongGrid); err != nil {
 				return err
 			}
 			action.OrderId = strconv.FormatUint(order.OrderID, 10)

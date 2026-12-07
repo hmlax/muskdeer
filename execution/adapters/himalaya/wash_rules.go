@@ -111,7 +111,7 @@ func (c *Client) WashMarket(ctx context.Context, symbol string) (*gateway.WashMa
 	if c == nil || c.sdk == nil || ctx == nil || !validSymbol(symbol) {
 		return nil, ErrInvalidSubmit
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	rules, err := c.washRules(op, symbol)
 	if err != nil {

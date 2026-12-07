@@ -28,7 +28,10 @@ type Client struct {
 	marketNow       func() time.Time
 	sdk             *orderclient.Client
 	guard           SubmissionGuard
-	timeout         time.Duration
+	// timeout bounds every call (nanoseconds). Execution moves it with the
+	// instances' current operation timeouts; the SDK's own bound is the
+	// maximum so it never cuts a call shorter than this one.
+	timeout atomic.Int64
 }
 
 // NewClient configures the supplied SDK and disables configured write retries.
@@ -45,19 +48,30 @@ func NewClient(ctx context.Context, cfg Config, guard SubmissionGuard) (*Client,
 		grpc.WithChainUnaryInterceptor(invokeSDKOnce))
 	sdk, err := orderclient.New(ctx, cfg.Target,
 		orderclient.WithAuthToken(cfg.Token),
-		orderclient.WithTimeout(cfg.Timeout),
+		orderclient.WithTimeout(maximumOperationTimeout),
 		orderclient.WithDialOptions(options...),
 	)
 	if err != nil {
 		return nil, err
 	}
-	return &Client{
+	client := &Client{
 		sdk:       sdk,
 		guard:     guard,
-		timeout:   cfg.Timeout,
 		marketNow: time.Now,
-	}, nil
+	}
+	client.timeout.Store(int64(cfg.Timeout))
+	return client, nil
 }
+
+// SetOperationTimeout changes the bound of later calls; calls already
+// running keep theirs. Values outside the configured range are ignored.
+func (c *Client) SetOperationTimeout(timeout time.Duration) {
+	if c != nil && timeout > 0 && timeout <= maximumOperationTimeout {
+		c.timeout.Store(int64(timeout))
+	}
+}
+
+func (c *Client) operationTimeout() time.Duration { return time.Duration(c.timeout.Load()) }
 
 // Close releases the SDK connection without changing exchange orders/positions.
 func (c *Client) Close(ctx context.Context) error {
@@ -87,7 +101,7 @@ func (c *Client) Submit(ctx context.Context, request SubmitRequest) (*gateway.Su
 	if err != nil {
 		return nil, err
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	admission := Admission{
 		IntentID: request.IntentID,

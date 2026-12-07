@@ -53,7 +53,7 @@ func (c *Client) SubmitGrid(ctx context.Context, request gateway.GridRequest) (*
 		kind = pb.OrderKind_ORDER_KIND_MARKET
 		price = "0"
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	if err := op.Err(); err != nil {
 		return nil, errors.Join(gateway.ErrNotDispatched, err)
@@ -148,7 +148,7 @@ func (c *Client) FindGridOrder(ctx context.Context, scope Scope, clientID string
 	if c == nil || c.sdk == nil || ctx == nil || !validClientRecoveryScope(scope, precision) || !validIdentity(clientID) || id == math.MaxUint64 {
 		return nil, ErrInvalidSubmit
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	var cursor *pb.OrderHistoryCursor
 	limit := uint32(historyLookupPageSize)

@@ -8,7 +8,7 @@ import type { MuskdeerInstance, MuskdeerInstanceDraft } from '@/api/generated/ad
 import { muskdeerReaders, saveMuskdeerInstance, useMuskdeerWrite } from '@/api/hooks/muskdeer';
 import { instanceActionMessageKey } from '@/api/hooks/muskdeer-errors';
 import { useDrawerCloseGuard } from '@/components/common/use-drawer-close-guard';
-import { longGridImplementation, makerFractionPattern, makerMaximumDepth, selectedParameters } from './instance-parameters';
+import { longGridImplementation, makerFractionPattern, makerMaximumDepth, selectedParameters, withStoredParameters } from './instance-parameters';
 
 type Values = MuskdeerInstanceDraft & { kind: string; implementation?: string };
 type Props = { current?: MuskdeerInstance; onClose: () => void; onSaved: () => void };
@@ -32,10 +32,10 @@ export default function InstanceForm({ current, onClose, onSaved }: Props) {
     <ProFormText key={name} name={['parameters', 'marketMaker', name]} label={t(label)}
       rules={[...required, { pattern: makerFractionPattern, message: t('makerFractionRange') }]} />
   );
-  // A running maker takes only maker-parameter edits, applied live; execution settings stay locked.
+  // A running instance takes every running-parameter edit live; only the WashTrade mode stays locked.
   const live = !!current?.desiredRunning;
   const integer = (group: 'execution' | 'marketMaker' | 'grid' | 'washTrade', name: string, min = 0) => (
-    <ProFormDigit key={name} name={['parameters', group, name]} label={t(name)} rules={required} disabled={live && group === 'execution'}
+    <ProFormDigit key={name} name={['parameters', group, name]} label={t(name)} rules={required}
       fieldProps={{ min, max: Number.MAX_SAFE_INTEGER, precision: 0 }} />
   );
   const initial: Values = current ? { ...current, kind: current.strategyType ?? '', parameters: { ...current.parameters, execution: { ...current.parameters?.execution, leverage: current.accountLeverage ?? current.parameters?.execution?.leverage } } } : {
@@ -54,14 +54,14 @@ export default function InstanceForm({ current, onClose, onSaved }: Props) {
       submitter={{ searchConfig: { submitText: t('save'), resetText: t('close') }, resetButtonProps: { onClick: guardClose }, submitButtonProps: { loading: save.isPending } }}
       onFinish={async (values) => {
         try {
-          const parameters = selectedParameters(values.kind, values.parameters ?? {}, values.implementation);
-          // A live edit must leave the stored execution settings untouched; the form shows the account leverage instead.
-          if (live) parameters.execution = current?.parameters?.execution;
+          const parameters = selectedParameters(values.kind, withStoredParameters(current?.parameters, values.parameters ?? {}), values.implementation);
+          // A live edit keeps the stored leverage snapshot; the form shows the account leverage instead.
+          if (live) parameters.execution = { ...parameters.execution, leverage: current?.parameters?.execution?.leverage };
           await save.mutateAsync({ current, draft: { instanceKey: values.instanceKey, templateId: values.templateId, templateRevision: values.templateRevision, accountId: values.accountId, instrumentId: values.instrumentId, marketDataSource: values.marketDataSource, parameters } });
           message.success(t('saved')); onSaved(); onClose(); return true;
         } catch (error) { console.error('Save instance failed', error); message.error(t(instanceActionMessageKey(error))); return false; }
       }}>
-      <Alert type="info" title={t(live ? 'liveMakerEditNotice' : 'parameterNotice')} />
+      <Alert type="info" title={t(live ? 'liveEditNotice' : 'parameterNotice')} />
       <Divider>{t('identity')}</Divider>
       <ProFormText name="instanceKey" label={t('instanceKey')} disabled={!!current} rules={required} />
       <ProFormSelect name="templateId" label={t('templateId')} disabled={!!current} rules={required}
@@ -97,7 +97,7 @@ export default function InstanceForm({ current, onClose, onSaved }: Props) {
         {integer('grid', 'gridCount', 2)}{integer('grid', 'maxMarketAgeMs', 1)}
       </> : <>
         <Alert type="info" title={t('syntheticNotice')} description={t('sourceFrequencyNotice')} />
-        <ProFormSelect name={['parameters', 'washTrade', 'mode']} label={t('mode')} rules={required} options={[{ label: t('book'), value: 'book' }, { label: t('agg_trade'), value: 'agg_trade' }]} />
+        <ProFormSelect name={['parameters', 'washTrade', 'mode']} label={t('mode')} rules={required} disabled={live} options={[{ label: t('book'), value: 'book' }, { label: t('agg_trade'), value: 'agg_trade' }]} />
         <ProFormDependency name={[[ 'parameters', 'washTrade', 'mode' ]]}>
           {({ parameters }) => integer('washTrade', 'intervalMs', parameters?.washTrade?.mode === 'agg_trade' ? 0 : 100)}
         </ProFormDependency>

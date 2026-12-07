@@ -30,7 +30,7 @@ func (c *Client) FindClientOrders(ctx context.Context, scope Scope, clients []st
 		wanted[client] = true
 	}
 	found := make(map[string]*commonv1.VenueOrder)
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	var cursor *pb.OrderHistoryCursor
 	for range historyLookupPages {

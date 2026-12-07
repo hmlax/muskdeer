@@ -148,7 +148,12 @@ func Upgrade(ctx context.Context, db *gorm.DB) error {
 				return err
 			}
 		}
-		return upgradeLiveMakerParameters(ctx, tx)
+		if len(rows) < 8 {
+			if err := upgradeLiveMakerParameters(ctx, tx); err != nil {
+				return err
+			}
+		}
+		return upgradeLiveInstanceParameters(ctx, tx)
 
 	})
 }
@@ -161,5 +166,5 @@ func schemaDB(ctx context.Context, db *gorm.DB) *gorm.DB {
 }
 
 func supportedUpgradeHistory(rows []*model.SchemaMigration) bool {
-	return matchLongGridParameters(rows) || matchLongGrid(rows) || matchMatching(rows) || matchReservation(rows) || matchConsole(rows) || matchUnlimited(rows) || len(rows) == 1 && matchBaseline(rows[0])
+	return matchLiveMakerParameters(rows) || matchLongGridParameters(rows) || matchLongGrid(rows) || matchMatching(rows) || matchReservation(rows) || matchConsole(rows) || matchUnlimited(rows) || len(rows) == 1 && matchBaseline(rows[0])
 }

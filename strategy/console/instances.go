@@ -258,9 +258,10 @@ func (s *Server) CreateInstance(ctx context.Context, in *pb.CreateInstanceReques
 	})
 }
 
-// UpdateInstance changes parameters using version checks. A running maker may
-// change only its live maker parameters, and only after the new ladder passes
-// the same check as a start; every other edit needs a stopped instance.
+// UpdateInstance changes parameters using version checks. A running instance
+// may change only the values its processes read live; a running maker whose
+// ladder changes must first pass the same check as a start. Every other edit
+// needs a stopped instance.
 func (s *Server) UpdateInstance(ctx context.Context, in *pb.UpdateInstanceRequest) (*pb.Instance, error) {
 	if err := s.authorize(ctx, in.GetActor(), true); err != nil {
 		return nil, err
@@ -280,7 +281,7 @@ func (s *Server) UpdateInstance(ctx context.Context, in *pb.UpdateInstanceReques
 	if err != nil {
 		return nil, err
 	}
-	if row.DesiredRunning && instanceconfig.LiveMakerEdit(row.Template, row.Parameters, p) {
+	if row.DesiredRunning && instanceconfig.LiveEdit(row.Parameters, p) && instanceconfig.MakerLadderEdit(row.Template, row.Parameters, p) {
 		if row.Revision != in.ExpectedRevision || row.RequestedConfigVersion != in.ExpectedControlVersion {
 			return nil, status.Error(codes.Aborted, instanceconfig.ErrConflict.Error())
 		}

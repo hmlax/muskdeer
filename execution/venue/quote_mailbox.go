@@ -50,10 +50,10 @@ func quoteObservedAt(plan *pb.QuotePlan) int64 {
 // The existing lifecycle goroutine calls step synchronously. Cancellation joins
 // its in-flight SDK work; a wake never spawns a second financial writer.
 func (m *quoteMailbox) run(ctx context.Context, timeout time.Duration, step func(context.Context, *pb.QuotePlan) error) error {
-	return m.runAdmitted(ctx, timeout, nil, step)
+	return m.runAdmitted(ctx, func() time.Duration { return timeout }, nil, step)
 }
 
-func (m *quoteMailbox) runAdmitted(ctx context.Context, timeout time.Duration, admit func(context.Context) (context.Context, func(), error), step func(context.Context, *pb.QuotePlan) error) error {
+func (m *quoteMailbox) runAdmitted(ctx context.Context, timeout func() time.Duration, admit func(context.Context) (context.Context, func(), error), step func(context.Context, *pb.QuotePlan) error) error {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
@@ -86,7 +86,7 @@ func (m *quoteMailbox) runAdmitted(ctx context.Context, timeout time.Duration, a
 		}
 		err := func() error {
 			defer release()
-			work, cancel := context.WithTimeout(owner, timeout)
+			work, cancel := context.WithTimeout(owner, timeout())
 			defer cancel()
 			return step(work, plan)
 		}()

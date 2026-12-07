@@ -28,7 +28,7 @@ func TestSourceWashPipelineDoesNotQueueBehindPreviousReceiptAndStaysBounded(t *t
 		defer releaseAll()
 		done := make(chan error, 1)
 		go func() {
-			done <- subscribeWash(ctx, sourceWashConfig(), "BTCUSDT", market, func(work context.Context, input *pb.WashTradeRequest) error {
+			done <- subscribeWash(ctx, newWashLive(sourceWashConfig()), "BTCUSDT", market, func(work context.Context, input *pb.WashTradeRequest) error {
 				started <- input.GetTrade().EventId
 				deadline, _ := work.Deadline()
 				if deadline.After(time.UnixMilli(input.GetTrade().ValidUntilMs)) {
@@ -87,7 +87,7 @@ func TestSourceWashPipelineCancellationJoinsEveryInFlightCall(t *testing.T) {
 		defer releaseAll()
 		done := make(chan error, 1)
 		go func() {
-			done <- subscribeWash(ctx, sourceWashConfig(), "BTCUSDT", market, func(work context.Context, _ *pb.WashTradeRequest) error {
+			done <- subscribeWash(ctx, newWashLive(sourceWashConfig()), "BTCUSDT", market, func(work context.Context, _ *pb.WashTradeRequest) error {
 				started <- struct{}{}
 				<-release
 				return work.Err()
@@ -124,7 +124,7 @@ func TestSourceWashPipelineKeepsQuietSourceQuiet(t *testing.T) {
 		calls := make(chan struct{}, 1)
 		done := make(chan error, 1)
 		go func() {
-			done <- subscribeWash(ctx, sourceWashConfig(), "BTCUSDT", market, func(context.Context, *pb.WashTradeRequest) error { calls <- struct{}{}; return nil }, sourceWashLogger(t))
+			done <- subscribeWash(ctx, newWashLive(sourceWashConfig()), "BTCUSDT", market, func(context.Context, *pb.WashTradeRequest) error { calls <- struct{}{}; return nil }, sourceWashLogger(t))
 		}()
 		time.Sleep(2 * values.TradeAge)
 		synctest.Wait()
@@ -150,7 +150,7 @@ func TestSourceWashPipelineDrainsAcceptedCallsOnSourceFailure(t *testing.T) {
 		defer releaseAll()
 		done := make(chan error, 1)
 		go func() {
-			done <- followWashSource(t.Context(), sourceWashConfig(), "BTCUSDT", updates, failure, func(ctx context.Context, _ *pb.WashTradeRequest) error {
+			done <- followWashSource(t.Context(), newWashLive(sourceWashConfig()), "BTCUSDT", updates, failure, func(ctx context.Context, _ *pb.WashTradeRequest) error {
 				started <- ctx
 				<-release
 				return domain.ErrOutcomeUnknown

@@ -124,7 +124,11 @@ it('keeps the details drawer read-only even for users who may edit', async () =>
   expect([...document.querySelectorAll('.ant-drawer button')].map((node) => node.textContent?.replace(/\s/g, ''))).not.toContain('edit');
 });
 
-it('edits and saves the maker parameters of a running maker from the separate edit action', async () => {
+it('edits and saves the maker and execution parameters of a running maker from the separate edit action', async () => {
+  // The account leverage differs from the stored snapshot: a live edit keeps the snapshot.
+  const levered = { ...running, accountLeverage: 5 };
+  row.current = levered;
+  api.get.mockResolvedValue(levered);
   await render();
   expect(button('edit')?.disabled).toBe(false);
   await click('edit');
@@ -132,16 +136,18 @@ it('edits and saves the maker parameters of a running maker from the separate ed
   const fraction = input('parameters_marketMaker_quantityFraction');
   expect(fraction, 'maker multiple is editable').toBeTruthy();
   expect(fraction?.disabled).toBe(false);
-  expect(input('parameters_execution_pollIntervalMs')?.disabled, 'execution settings stay locked while running').toBe(true);
+  const poll = input('parameters_execution_pollIntervalMs');
+  expect(poll?.disabled, 'execution timing is editable while running').toBe(false);
 
   await type(fraction as HTMLInputElement, '0.05');
+  await type(poll as HTMLInputElement, '300');
   await click('save');
 
   expect(api.save).toHaveBeenCalledTimes(1);
   expect(api.save.mock.calls[0][0]).toMatchObject({
-    current: running,
+    current: levered,
     draft: { parameters: {
-      execution: running.parameters?.execution,
+      execution: { pollIntervalMs: 300, operationTimeoutMs: 2000, leaseTtlMs: 10000, leverage: 10 },
       marketMaker: { depth: 20, quantityFraction: '0.05', replacementFraction: '0.1', bridgeSlots: 1 },
     } },
   });
@@ -164,10 +170,35 @@ it('lets a view-only user open details but not edit', async () => {
   expect(button('edit')).toBeUndefined();
 });
 
-it('keeps other running strategies locked until stopped', async () => {
+it('edits a running WashTrade live, keeping its mode, run and quotas', async () => {
+  const wash: MuskdeerInstance = {
+    ...running, id: 2, instanceKey: 'wash/SOLUSDT', strategyType: 'wash_trade', implementation: 'wash_trade_v1',
+    parameters: {
+      execution: running.parameters?.execution,
+      washTrade: { developmentOnly: true, mode: 'agg_trade', intervalMs: 0, quantity: '0.01', quantityFraction: '0.1', runId: 'run-1', maximumEvents: 0, maximumNotional: '0' },
+    },
+  };
+  row.current = wash;
+  api.get.mockResolvedValue(wash);
+  await render();
+  expect(button('edit')?.disabled).toBe(false);
+  await click('edit');
+  expect(input('parameters_washTrade_mode')?.disabled, 'the mode needs a stopped instance').toBe(true);
+  await type(input('parameters_washTrade_quantity') as HTMLInputElement, '0.02');
+  await click('save');
+  expect(api.save).toHaveBeenCalledTimes(1);
+  expect(api.save.mock.calls[0][0]).toMatchObject({
+    draft: { parameters: {
+      execution: running.parameters?.execution,
+      washTrade: { developmentOnly: true, mode: 'agg_trade', intervalMs: 0, quantity: '0.02', quantityFraction: '0.1', runId: 'run-1', maximumEvents: 0, maximumNotional: '0' },
+    } },
+  });
+});
+
+it('opens a running grid for editing', async () => {
   const grid = { ...running, strategyType: 'grid', parameters: { execution: running.parameters?.execution, grid: { gridCount: 10 } } };
   row.current = grid;
   api.get.mockResolvedValue(grid);
   await render();
-  expect(button('edit')?.disabled).toBe(true);
+  expect(button('edit')?.disabled).toBe(false);
 });

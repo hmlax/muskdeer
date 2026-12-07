@@ -83,6 +83,14 @@ type WashClient interface {
 	WashTrade(context.Context, *SyntheticRequest) (*SyntheticResult, error)
 }
 
+// OperationTimeoutSetter is implemented by sessions that bound each call by
+// one shared operation timeout. Execution keeps it at the longest current
+// operation timeout of its instances, so a value edited while running is
+// neither cut short nor left above the instances' own bounds.
+type OperationTimeoutSetter interface {
+	SetOperationTimeout(time.Duration)
+}
+
 // WashMarketRules is an expiring, account-independent venue observation.
 type WashMarketRules struct {
 	Market     *commonv1.VenueMarket

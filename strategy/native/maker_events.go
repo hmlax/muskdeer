@@ -12,7 +12,6 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"google.golang.org/grpc"
-	"google.golang.org/protobuf/proto"
 	"gorm.io/gorm"
 
 	"github.com/hmlax/muskdeer/deer/logging"
@@ -46,23 +45,22 @@ func directMakerWorker(cfg *venueconfig.RuntimeConfig) bool {
 type makerState struct {
 	active  bool
 	profile *commonv1.VenueProfilePolicy
-	// venue carries the instance's current depth and quantity fraction, read
-	// with the control state; nil keeps the worker's startup policy.
-	venue       *commonv1.VenuePolicy
+	// settings carries the instance's current live values (maker ladder and
+	// execution timing), read with the control state; nil keeps the worker's
+	// startup settings.
+	settings    *venueconfig.RuntimeConfig
 	snapshot    *commonv1.VenueSnapshot
 	readErr     error
 	usableUntil time.Time
 }
 
-// config is the worker configuration with this observation's current maker
-// parameters; the worker's own startup configuration is never modified.
+// config is the worker configuration with this observation's current live
+// values; the worker's own startup configuration is never modified.
 func (s *makerState) config(cfg *venueconfig.RuntimeConfig) *venueconfig.RuntimeConfig {
-	if s.venue == nil {
+	if s.settings == nil {
 		return cfg
 	}
-	current := *cfg
-	current.Venue = s.venue
-	return &current
+	return s.settings
 }
 
 func (s *makerState) usable(now time.Time) bool {
@@ -75,12 +73,31 @@ func (s *makerState) usable(now time.Time) bool {
 // frame arrives for one interval, the loop falls back to reading the latest
 // book, preserving the previous polling cadence as a floor.
 type makerLoop struct {
+	// interval and timeout are the startup values, used until an observation
+	// carries the instance's live settings.
 	interval time.Duration
 	timeout  time.Duration
+	live     atomic.Pointer[venueconfig.RuntimeConfig]
 	observe  func(context.Context) (*makerState, error)
 	book     func(context.Context) (*commonv1.VenueBook, error)
 	propose  func(context.Context, *makerState, *commonv1.VenueBook, string) error
 	report   func(context.Context, string, error) error
+}
+
+// currentInterval and currentTimeout follow the last successful control
+// read, so a live timing edit applies from the next refresh on.
+func (l *makerLoop) currentInterval() time.Duration {
+	if live := l.live.Load(); live != nil {
+		return live.PollInterval
+	}
+	return l.interval
+}
+
+func (l *makerLoop) currentTimeout() time.Duration {
+	if live := l.live.Load(); live != nil {
+		return live.OperationTimeout
+	}
+	return l.timeout
 }
 
 func (l *makerLoop) run(ctx context.Context, books <-chan *commonv1.VenueBook) error {
@@ -97,7 +114,7 @@ func (l *makerLoop) run(ctx context.Context, books <-chan *commonv1.VenueBook) e
 			fatal <- err
 		}
 	})
-	fallback := time.NewTimer(l.interval)
+	fallback := time.NewTimer(l.currentInterval())
 	defer fallback.Stop()
 	var last int64
 	proposed := false
@@ -107,7 +124,7 @@ func (l *makerLoop) run(ctx context.Context, books <-chan *commonv1.VenueBook) e
 		if !current.usable(time.Now()) {
 			return nil
 		}
-		op, end := context.WithTimeout(work, l.timeout)
+		op, end := context.WithTimeout(work, l.currentTimeout())
 		defer end()
 		if book == nil {
 			var err error
@@ -148,7 +165,7 @@ func (l *makerLoop) run(ctx context.Context, books <-chan *commonv1.VenueBook) e
 			default:
 			}
 		}
-		fallback.Reset(l.interval)
+		fallback.Reset(l.currentInterval())
 	}
 }
 
@@ -166,10 +183,13 @@ func (l *makerLoop) refresh(ctx context.Context, state *atomic.Pointer[makerStat
 				}
 			}
 		} else {
+			if current.settings != nil {
+				l.live.Store(current.settings)
+			}
 			state.Store(current)
 		}
 		failed = err != nil
-		if err := values.Wait(ctx, l.interval); err != nil {
+		if err := values.Wait(ctx, l.currentInterval()); err != nil {
 			return nil
 		}
 	}
@@ -200,16 +220,16 @@ func runDirectMaker(ctx context.Context, db *gorm.DB, factory *rpcclient.Factory
 	work, cancel := context.WithCancel(ctx)
 	var group sync.WaitGroup
 	defer func() { cancel(); group.Wait() }()
-	group.Go(func() { streamMakerBooks(work, factory, startup.Symbol, cfg.PollInterval, books, streamFailures) })
+	var loop *makerLoop
 	report := func(ctx context.Context, step string, err error) error {
 		return logger.LogAttrs(ctx, slog.LevelWarn, values.StateRecovering, slog.String("symbol", startup.Symbol), slog.String("step", step),
 			slog.String("stage", makerFailureStage(err)), slog.String("upstream_code", values.UpstreamCodes(err)))
 	}
-	loop := &makerLoop{
+	loop = &makerLoop{
 		interval: cfg.PollInterval,
 		timeout:  cfg.OperationTimeout,
 		observe: func(ctx context.Context) (*makerState, error) {
-			return observeDirectMaker(ctx, db, factory, cfg, startup)
+			return observeDirectMaker(ctx, db, factory, cfg, startup, loop.currentTimeout())
 		},
 		book: func(ctx context.Context) (*commonv1.VenueBook, error) {
 			conn, err := factory.Client(rpcclient.Target{Service: rpcsecurity.ServiceMarket})
@@ -223,6 +243,7 @@ func runDirectMaker(ctx context.Context, db *gorm.DB, factory *rpcclient.Factory
 		},
 		report: report,
 	}
+	group.Go(func() { streamMakerBooks(work, factory, startup.Symbol, loop.currentInterval, books, streamFailures) })
 	result := make(chan error, 1)
 	group.Go(func() { result <- loop.run(work, books) })
 	streamFailed := false
@@ -247,17 +268,9 @@ func runDirectMaker(ctx context.Context, db *gorm.DB, factory *rpcclient.Factory
 	}
 }
 
-// liveVenue applies the instance's current depth and quantity fraction to the
-// worker's startup policy; nothing else in that policy changes without a restart.
-func liveVenue(startup *commonv1.VenuePolicy, maker *commonv1.DepthMakerParameters) *commonv1.VenuePolicy {
-	venue := proto.CloneOf(startup)
-	venue.Depth, venue.QuantityFraction = maker.Depth, maker.QuantityFraction
-	return venue
-}
-
 // streamMakerBooks owns the book subscription and reconnects after a bounded
 // wait. Errors are forwarded without blocking; nil marks a received frame.
-func streamMakerBooks(ctx context.Context, factory *rpcclient.Factory, symbol string, interval time.Duration, books chan *commonv1.VenueBook, failures chan<- error) {
+func streamMakerBooks(ctx context.Context, factory *rpcclient.Factory, symbol string, interval func() time.Duration, books chan *commonv1.VenueBook, failures chan<- error) {
 	signal := func(err error) {
 		select {
 		case failures <- err:
@@ -290,30 +303,33 @@ func streamMakerBooks(ctx context.Context, factory *rpcclient.Factory, symbol st
 			err = io.EOF
 		}
 		signal(err)
-		if values.Wait(ctx, max(interval, 100*time.Millisecond)) != nil {
+		if values.Wait(ctx, max(interval(), 100*time.Millisecond)) != nil {
 			return
 		}
 	}
 }
 
-func observeDirectMaker(ctx context.Context, db *gorm.DB, factory *rpcclient.Factory, cfg *venueconfig.RuntimeConfig, startup *commonv1.VenueProfilePolicy) (*makerState, error) {
+func observeDirectMaker(ctx context.Context, db *gorm.DB, factory *rpcclient.Factory, cfg *venueconfig.RuntimeConfig, startup *commonv1.VenueProfilePolicy, timeout time.Duration) (*makerState, error) {
 	started := time.Now()
-	op, cancel := context.WithTimeout(ctx, cfg.OperationTimeout)
+	op, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	// Maker parameters are live: an admin edit that changes only them keeps
-	// the revision and applies from this refresh on, without a restart.
-	maker, err := instanceconfig.CurrentMaker(op, db, cfg.InstanceID, cfg.Revision)
+	// Running processes read every live value: an admin edit that keeps the
+	// revision (ladder or execution timing) applies from this refresh on.
+	parameters, err := instanceconfig.CurrentParameters(op, db, cfg.InstanceID, cfg.Revision)
 	if err != nil {
 		return nil, err
 	}
 	state := &makerState{
-		active:      maker != nil,
-		usableUntil: started.Add(cfg.PollInterval + cfg.OperationTimeout),
+		active:      parameters != nil,
+		usableUntil: started.Add(cfg.PollInterval + timeout),
 	}
-	if maker == nil {
+	if parameters == nil {
 		return state, nil
 	}
-	state.venue = liveVenue(cfg.Venue, maker)
+	if state.settings, err = instanceconfig.LiveSettings(cfg, parameters); err != nil {
+		return nil, err
+	}
+	state.usableUntil = started.Add(state.settings.PollInterval + state.settings.OperationTimeout)
 	if state.profile, err = venueconfig.CurrentProfile(op, db, startup); err != nil {
 		return nil, err
 	}

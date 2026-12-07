@@ -289,25 +289,41 @@ func verifyManagementTransitions(ctx context.Context, t *testing.T, db *gorm.DB,
 // control version 4, after a maker-only edit.
 func verifyLiveMakerEdits(ctx context.Context, t *testing.T, db *gorm.DB, command instanceconfig.ManagementWrite, current *common.StrategyInstanceParameters) {
 	t.Helper()
-	// Execution settings still need a new, restart-loaded revision.
+	// Execution timing is read live as well: a stopped edit keeps the revision.
 	slower := proto.CloneOf(current)
 	slower.Execution.PollIntervalMs = 300
 	command.Operation, command.ExpectedRevision, command.ExpectedControlVersion = instanceconfig.ManagementUpdate, 1, 4
 	command.Input = &common.StrategyInstanceInput{Parameters: slower}
 	changed, err := instanceconfig.Manage(ctx, db, command, nil)
-	if err != nil || changed.Revision != 2 || changed.RequestedConfigVersion != 5 {
-		t.Fatalf("execution edit=%v err=%v", changed, err)
+	if err != nil || changed.Revision != 1 || changed.RequestedConfigVersion != 5 {
+		t.Fatalf("timing edit=%v err=%v", changed, err)
 	}
-	command.Operation, command.ExpectedRevision, command.ExpectedControlVersion, command.Input = instanceconfig.ManagementStart, 2, 5, nil
+	// The leverage snapshot still needs a new, restart-loaded revision.
+	levered := proto.CloneOf(slower)
+	levered.Execution.Leverage = 5
+	command.ExpectedControlVersion = 5
+	command.Input = &common.StrategyInstanceInput{Parameters: levered}
+	changed, err = instanceconfig.Manage(ctx, db, command, nil)
+	if err != nil || changed.Revision != 2 || changed.RequestedConfigVersion != 6 {
+		t.Fatalf("leverage edit=%v err=%v", changed, err)
+	}
+	command.Operation, command.ExpectedRevision, command.ExpectedControlVersion, command.Input = instanceconfig.ManagementStart, 2, 6, nil
 	if _, err := instanceconfig.Manage(ctx, db, command, nil); err != nil {
 		t.Fatal(err)
 	}
 	if maker, err := instanceconfig.CurrentMaker(ctx, db, command.ID, 2); err != nil || maker.GetDepth() != 10 {
 		t.Fatalf("running maker parameters=%v err=%v", maker, err)
 	}
-	live := proto.CloneOf(slower)
+	verifyRunningEdits(ctx, t, db, command, levered)
+}
+
+// verifyRunningEdits starts from the running instance at revision 2, control
+// version 7, whose parameters are levered.
+func verifyRunningEdits(ctx context.Context, t *testing.T, db *gorm.DB, command instanceconfig.ManagementWrite, levered *common.StrategyInstanceParameters) {
+	t.Helper()
+	live := proto.CloneOf(levered)
 	live.MarketMaker.Depth, live.MarketMaker.QuantityFraction = 5, "0.2"
-	command.Operation, command.ExpectedControlVersion = instanceconfig.ManagementUpdate, 6
+	command.Operation, command.ExpectedControlVersion = instanceconfig.ManagementUpdate, 7
 	command.Input = &common.StrategyInstanceInput{Parameters: live}
 	if _, err := instanceconfig.Manage(ctx, db, command, nil); !errors.Is(err, instanceconfig.ErrInvalid) {
 		t.Fatalf("running edit without a ladder check=%v", err)
@@ -326,16 +342,27 @@ func verifyLiveMakerEdits(ctx context.Context, t *testing.T, db *gorm.DB, comman
 	if _, err := instanceconfig.Manage(ctx, db, command, nil); !errors.Is(err, instanceconfig.ErrMakerBudget) {
 		t.Fatalf("running edit over the account total=%v", err)
 	}
-	restart := proto.CloneOf(live)
-	restart.Execution.OperationTimeoutMs = 1500
-	command.Input = &common.StrategyInstanceInput{Parameters: restart}
-	check.RequiredNotional = "900"
-	if _, err := instanceconfig.Manage(ctx, db, command, nil); !errors.Is(err, instanceconfig.ErrConflict) {
-		t.Fatalf("running execution edit=%v", err)
+	// A running timing edit keeps the ladder, so it needs no ladder check.
+	timing := proto.CloneOf(levered)
+	timing.Execution.OperationTimeoutMs, timing.Execution.LeaseTtlMs = 1500, 12000
+	command.StartCheck, command.Input = nil, &common.StrategyInstanceInput{Parameters: timing}
+	changed, err := instanceconfig.Manage(ctx, db, command, nil)
+	if err != nil || changed.Revision != 2 || changed.RequestedConfigVersion != 8 || !changed.DesiredRunning {
+		t.Fatalf("running timing edit=%v err=%v", changed, err)
 	}
+	relevered := proto.CloneOf(timing)
+	relevered.Execution.Leverage = 10
+	command.ExpectedControlVersion, command.Input = 8, &common.StrategyInstanceInput{Parameters: relevered}
+	if _, err := instanceconfig.Manage(ctx, db, command, nil); !errors.Is(err, instanceconfig.ErrConflict) {
+		t.Fatalf("running leverage edit=%v", err)
+	}
+	live = proto.CloneOf(timing)
+	live.MarketMaker.Depth, live.MarketMaker.QuantityFraction = 5, "0.2"
 	command.Input = &common.StrategyInstanceInput{Parameters: live}
+	check.RequiredNotional = "900"
+	command.StartCheck = check
 	changed, err = instanceconfig.Manage(ctx, db, command, nil)
-	if err != nil || changed.Revision != 2 || changed.RequestedConfigVersion != 7 || !changed.DesiredRunning {
+	if err != nil || changed.Revision != 2 || changed.RequestedConfigVersion != 9 || !changed.DesiredRunning {
 		t.Fatalf("live maker edit=%v err=%v", changed, err)
 	}
 	if maker, err := instanceconfig.CurrentMaker(ctx, db, command.ID, 2); err != nil || maker.GetDepth() != 5 || maker.GetQuantityFraction() != "0.2" {
@@ -344,19 +371,19 @@ func verifyLiveMakerEdits(ctx context.Context, t *testing.T, db *gorm.DB, comman
 	if maker, err := instanceconfig.CurrentMaker(ctx, db, command.ID, 1); err != nil || maker != nil {
 		t.Fatalf("an older revision read live parameters: %v %v", maker, err)
 	}
-	// The database still refuses any other edit that keeps the revision.
+	// The database still refuses a fixed-value edit that keeps the revision.
 	hidden := proto.CloneOf(live)
-	hidden.Execution.PollIntervalMs = 400
+	hidden.Execution.Leverage = 10
 	err = db.WithContext(ctx).Model(&strategy.StrategyInstance{}).Where("id = ?", command.ID).Select("Parameters").Updates(&strategy.StrategyInstance{Parameters: hidden}).Error
 	if err == nil || !strings.Contains(err.Error(), "next instance revision") {
-		t.Fatalf("execution edit kept the revision: %v", err)
+		t.Fatalf("leverage edit kept the revision: %v", err)
 	}
 	var history []*strategy.StrategyConfigVersion
 	if err := db.WithContext(ctx).Model(&strategy.StrategyConfigVersion{}).Where("instance_id = ?", command.ID).Order("version").Find(&history).Error; err != nil {
 		t.Fatal(err)
 	}
 	last := history[len(history)-1]
-	if len(history) != 7 || last.Version != 7 || last.Parameters.GetMarketMaker().GetDepth() != 5 || last.Parameters.GetManagementChange().GetOperation() != instanceconfig.ManagementUpdate {
+	if len(history) != 9 || last.Version != 9 || last.Parameters.GetMarketMaker().GetDepth() != 5 || last.Parameters.GetExecution().GetOperationTimeoutMs() != 1500 || last.Parameters.GetManagementChange().GetOperation() != instanceconfig.ManagementUpdate {
 		t.Fatalf("live edit audit=%v", last)
 	}
 	command.StartCheck = nil

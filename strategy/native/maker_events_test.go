@@ -35,6 +35,7 @@ type makerHarness struct {
 	reportErrs   []error
 	proposals    []makerProposal
 	reports      []string
+	settings     *venueconfig.RuntimeConfig
 }
 
 func (h *makerHarness) loop(interval time.Duration) *makerLoop {
@@ -58,7 +59,7 @@ func (h *makerHarness) loop(interval time.Duration) *makerLoop {
 			if h.observeErr != nil {
 				return nil, h.observeErr
 			}
-			return &makerState{active: h.active, profile: &common.VenueProfilePolicy{Symbol: "BTCUSDT"}, usableUntil: time.Now().Add(interval + time.Second)}, nil
+			return &makerState{active: h.active, profile: &common.VenueProfilePolicy{Symbol: "BTCUSDT"}, settings: h.settings, usableUntil: time.Now().Add(interval + time.Second)}, nil
 		},
 		book: func(context.Context) (*common.VenueBook, error) {
 			h.mu.Lock()
@@ -298,4 +299,32 @@ func TestMakerFailureStageSurvivesWrappingAndKeepsCause(t *testing.T) {
 	if makerFailureStage(err) != makerStageSubmit || !errors.Is(err, cause) || values.UpstreamCodes(err) != "ResourceExhausted" {
 		t.Fatalf("stage=%q codes=%q", makerFailureStage(err), values.UpstreamCodes(err))
 	}
+}
+
+// A live poll-interval edit takes effect from the next control read: the
+// fallback poll and the control refresh both follow the instance's current
+// settings instead of the startup interval.
+func TestDirectMakerFollowsLivePollInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := &makerHarness{active: true, pollBook: freshBook(5), settings: &venueconfig.RuntimeConfig{PollInterval: 50 * time.Millisecond, OperationTimeout: time.Second}}
+		_, stop := startMakerLoop(t, h, 200*time.Millisecond)
+		synctest.Wait()
+		// The first fallback still runs on the startup interval; afterwards
+		// every poll follows the live 50ms interval.
+		time.Sleep(200 * time.Millisecond)
+		synctest.Wait()
+		_, first, _ := h.snapshot()
+		time.Sleep(500 * time.Millisecond)
+		synctest.Wait()
+		_, polled, _ := h.snapshot()
+		h.mu.Lock()
+		observed := h.observed
+		h.mu.Unlock()
+		if first != 1 || polled-first != 10 || observed < 14 {
+			t.Fatalf("first=%d polled=%d observed=%d", first, polled, observed)
+		}
+		if err := stop(); !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	})
 }

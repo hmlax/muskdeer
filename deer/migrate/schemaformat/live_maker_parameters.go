@@ -15,10 +15,6 @@ var liveMakerParametersDefinition string
 
 const liveMakerParametersName = "0008_live_maker_parameters.sql"
 
-// ledgerReadLimit reads one row past the expected ledger so an unknown later
-// migration is reported instead of silently truncated.
-const ledgerReadLimit = 9
-
 func liveMakerParametersChecksum() string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(liveMakerParametersDefinition)))
 }

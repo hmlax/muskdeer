@@ -98,7 +98,7 @@ func (c *Client) SubmitQuoteBatch(ctx context.Context, requests []gateway.QuoteR
 	if err != nil {
 		return quoteBatchFailure(len(requests), errors.Join(errSDKNotDispatched, err))
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	if err := op.Err(); err != nil {
 		return quoteBatchFailure(len(requests), errors.Join(errSDKNotDispatched, err))

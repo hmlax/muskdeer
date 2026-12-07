@@ -67,7 +67,7 @@ func TestWashPipelineSharesOneRuleLoadAndCanceledWaiterDoesNotCancelOwner(t *tes
 			loaded:  make(chan struct{}, 4),
 			release: release,
 		}
-		sender := &washSender{cfg: sourceWashConfig()}
+		sender := &washSender{live: newWashLive(sourceWashConfig())}
 		ownerDone := make(chan error, 1)
 		go func() { _, err := sender.currentRules(t.Context(), client, "BTCUSDT"); ownerDone <- err }()
 		synctest.Wait()
@@ -109,7 +109,7 @@ func TestWashOldFailedReplyCannotInvalidateNewerRuleSnapshot(t *testing.T) {
 		releaseAll := sync.OnceFunc(func() { close(release) })
 		defer releaseAll()
 		client := &concurrentWashExecution{oldDone: release}
-		sender := &washSender{cfg: sourceWashConfig()}
+		sender := &washSender{live: newWashLive(sourceWashConfig())}
 		input := func(id string) *pb.WashTradeRequest {
 			return &pb.WashTradeRequest{
 				Symbol: "BTCUSDT",

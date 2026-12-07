@@ -25,7 +25,6 @@ import (
 	"github.com/hmlax/muskdeer/deer/tracing"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
 	values "github.com/hmlax/muskdeer/deer/trading/native"
-	"github.com/hmlax/muskdeer/deer/trading/venueconfig"
 )
 
 type washObservation struct {
@@ -34,7 +33,8 @@ type washObservation struct {
 	receivedAt time.Time
 }
 
-func washWorkers(cfg *venueconfig.RuntimeConfig, factory *rpcclient.Factory, logger *logging.Logger) []deer.Worker {
+func washWorkers(live *washLive, factory *rpcclient.Factory, logger *logging.Logger) []deer.Worker {
+	cfg := live.startup
 	if !cfg.Venue.GetSyntheticTape().GetEnabled() {
 		return nil
 	}
@@ -43,10 +43,10 @@ func washWorkers(cfg *venueconfig.RuntimeConfig, factory *rpcclient.Factory, log
 		workers = append(workers, deer.Worker{
 			Name: values.SyntheticWorker + values.WorkerSymbol(profile.Symbol),
 			Run: func(ctx context.Context) error {
-				sender := &washSender{cfg: cfg}
+				sender := &washSender{live: live}
 				for ctx.Err() == nil {
 					err := factory.Subscribe(ctx, rpcclient.Target{Service: rpcsecurity.ServiceMarket}, func(work context.Context, conn grpc.ClientConnInterface) error {
-						return subscribeWash(work, cfg, profile.Symbol, market.NewMarketClient(conn), func(send context.Context, input *execution.WashTradeRequest) error {
+						return subscribeWash(work, live, profile.Symbol, market.NewMarketClient(conn), func(send context.Context, input *execution.WashTradeRequest) error {
 							send, span := factory.StartOperation(send, "strategy.washtrade")
 							span.SetAttributes(attribute.String("market.symbol", profile.Symbol), attribute.Int64("strategy.instance_id", cfg.InstanceID))
 							defer span.End()
@@ -74,12 +74,15 @@ func washWorkers(cfg *venueconfig.RuntimeConfig, factory *rpcclient.Factory, log
 							return nil
 						}, logger)
 					})
+					if errors.Is(err, errWashRestructure) {
+						continue // A live sampling change resubscribes at once.
+					}
 					if err != nil && ctx.Err() == nil {
 						if err := logger.LogAttrs(ctx, slog.LevelWarn, values.StateRecovering, slog.String("symbol", profile.Symbol)); err != nil {
 							return err
 						}
 					}
-					if err := values.Wait(ctx, max(cfg.Venue.SyntheticTape.Interval.AsDuration(), 100*time.Millisecond)); err != nil {
+					if err := values.Wait(ctx, max(live.settings().Venue.SyntheticTape.Interval.AsDuration(), 100*time.Millisecond)); err != nil {
 						return err
 					}
 				}
@@ -91,10 +94,14 @@ func washWorkers(cfg *venueconfig.RuntimeConfig, factory *rpcclient.Factory, log
 }
 
 // Only this subscription scope owns the receiver goroutine. The one-frame
-// buffer coalesces source bursts while SDK publication is in progress.
-func subscribeWash(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbol string, client market.MarketClient, send func(context.Context, *execution.WashTradeRequest) error, logger *logging.Logger) error {
-	follow := values.WashFollowsSource(cfg.Venue)
-	if cfg.Venue.SyntheticTape.Interval.AsDuration() == 0 && (!follow || cfg.InstanceID <= 0) {
+// buffer coalesces source bursts while SDK publication is in progress. The
+// mode is fixed for the revision; the sampling structure is taken from the
+// current settings and a live change ends the subscription with
+// errWashRestructure so the worker resubscribes with the new structure.
+func subscribeWash(ctx context.Context, live *washLive, symbol string, client market.MarketClient, send func(context.Context, *execution.WashTradeRequest) error, logger *logging.Logger) error {
+	cfg := live.settings()
+	follow, interval := washSampling(cfg)
+	if interval == 0 && (!follow || cfg.InstanceID <= 0) {
 		return values.ErrInvalid
 	}
 	work, cancel := context.WithCancel(ctx)
@@ -123,9 +130,9 @@ func subscribeWash(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbol s
 	joined.Go(func() { receiveWash(work, receive, updates, failure, follow) })
 	defer func() { cancel(); joined.Wait() }()
 	if follow {
-		return followWashSource(work, cfg, symbol, updates, failure, send, logger)
+		return followWashSource(work, live, symbol, updates, failure, send, logger)
 	}
-	ticker := time.NewTicker(cfg.Venue.SyntheticTape.Interval.AsDuration())
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	var last int64
 	side := domain.SideBuy
@@ -139,6 +146,10 @@ func subscribeWash(ctx context.Context, cfg *venueconfig.RuntimeConfig, symbol s
 			}
 			return err
 		case <-ticker.C:
+			cfg = live.settings()
+			if now, every := washSampling(cfg); now != follow || every != interval {
+				return errWashRestructure
+			}
 			select {
 			case observation := <-updates:
 				sourceID := observation.book.GetSequence()

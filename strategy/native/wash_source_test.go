@@ -90,7 +90,7 @@ func TestSourceWashSendsEachEligibleEventWithoutTimerOrUnknownReplay(t *testing.
 		sent := make(chan *pb.WashTradeRequest, 10)
 		done := make(chan error, 1)
 		go func() {
-			done <- subscribeWash(ctx, sourceWashConfig(), "BTCUSDT", market, func(_ context.Context, request *pb.WashTradeRequest) error {
+			done <- subscribeWash(ctx, newWashLive(sourceWashConfig()), "BTCUSDT", market, func(_ context.Context, request *pb.WashTradeRequest) error {
 				sent <- request
 				if request.GetTrade().EventId == "40" {
 					<-release
@@ -157,7 +157,7 @@ func TestSourceWashStopJoinsItsInFlightCall(t *testing.T) {
 		release := make(chan struct{})
 		done := make(chan error, 1)
 		go func() {
-			done <- subscribeWash(ctx, sourceWashConfig(), "BTCUSDT", market, func(work context.Context, _ *pb.WashTradeRequest) error {
+			done <- subscribeWash(ctx, newWashLive(sourceWashConfig()), "BTCUSDT", market, func(work context.Context, _ *pb.WashTradeRequest) error {
 				close(started)
 				<-release
 				return work.Err()
@@ -187,12 +187,12 @@ func TestSourceWashMinimumFilterIsCountedWithoutInflatingPublication(t *testing.
 	calls := 0
 	send := func(context.Context, *pb.WashTradeRequest) error { calls++; return domain.ErrBelowMarketMinimum }
 	event := &washObservation{trade: sourceWashTrade("41")}
-	publishWashSource(t.Context(), cfg, "BTCUSDT", event, send, stats)
-	publishWashSource(t.Context(), cfg, "BTCUSDT", event, send, stats)
+	publishWashSource(t.Context(), newWashLive(cfg), "BTCUSDT", event, send, stats)
+	publishWashSource(t.Context(), newWashLive(cfg), "BTCUSDT", event, send, stats)
 	if calls != 1 || stats.tooSmall != 1 || stats.duplicate != 1 || stats.submitted != 0 || stats.published != 0 || stats.unknown != 0 || stats.failed != 0 {
 		t.Fatalf("filtered source stats are inaccurate: %+v", stats)
 	}
-	publishWashSource(t.Context(), cfg, "BTCUSDT", &washObservation{trade: sourceWashTrade("42")}, func(context.Context, *pb.WashTradeRequest) error { return nil }, stats)
+	publishWashSource(t.Context(), newWashLive(cfg), "BTCUSDT", &washObservation{trade: sourceWashTrade("42")}, func(context.Context, *pb.WashTradeRequest) error { return nil }, stats)
 	if stats.published != 1 || stats.submitted != 1 {
 		t.Fatal("valid source event after a filter was blocked")
 	}

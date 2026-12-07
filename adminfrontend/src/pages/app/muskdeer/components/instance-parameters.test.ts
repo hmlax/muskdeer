@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MuskdeerInstanceParameters } from '@/api/generated/admin/v1';
-import { longGridImplementation, makerFractionPattern, selectedParameters } from './instance-parameters';
+import { longGridImplementation, makerFractionPattern, selectedParameters, withStoredParameters } from './instance-parameters';
 
 describe('strategy template parameter selection', () => {
   const input: MuskdeerInstanceParameters = {
@@ -14,6 +14,24 @@ describe('strategy template parameter selection', () => {
   });
   it('switches back to the fixed grid without leaking long-only defaults', () => {
     expect(selectedParameters('grid', input, 'price_grid_v1')).toEqual({ execution: { leverage: 10 }, grid: input.grid });
+  });
+});
+
+describe('withStoredParameters', () => {
+  it('keeps stored values the form does not show and takes every edited one', () => {
+    const stored: MuskdeerInstanceParameters = {
+      execution: { pollIntervalMs: 200, operationTimeoutMs: 2000, leaseTtlMs: 10000, leverage: 10 },
+      washTrade: { developmentOnly: true, mode: 'agg_trade', intervalMs: 0, quantity: '0.01', quantityFraction: '0.1', runId: 'run-1', maximumEvents: 3, maximumNotional: '5' },
+    };
+    const merged = withStoredParameters(stored, { execution: { pollIntervalMs: 300, leverage: 5 }, washTrade: { quantity: '0.02', mode: 'agg_trade' } });
+    expect(selectedParameters('wash_trade', merged)).toEqual({
+      execution: { pollIntervalMs: 300, operationTimeoutMs: 2000, leaseTtlMs: 10000, leverage: 5 },
+      washTrade: { developmentOnly: true, mode: 'agg_trade', intervalMs: 0, quantity: '0.02', quantityFraction: '0.1', runId: 'run-1', maximumEvents: 3, maximumNotional: '5' },
+    });
+  });
+  it('leaves a new instance as entered', () => {
+    const entered: MuskdeerInstanceParameters = { execution: { leverage: 10 }, marketMaker: { depth: 20 } };
+    expect(withStoredParameters(undefined, entered)).toBe(entered);
   });
 });
 

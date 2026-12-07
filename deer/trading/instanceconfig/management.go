@@ -77,6 +77,7 @@ func manage(ctx context.Context, db *gorm.DB, command ManagementWrite, connectio
 				return ErrConflict
 			}
 		}
+		previous := proto.CloneOf(row.Parameters)
 		if err := applyManagement(ctx, tx, row, command, connection, direct); err != nil {
 			return err
 		}
@@ -96,7 +97,7 @@ func manage(ctx context.Context, db *gorm.DB, command ManagementWrite, connectio
 		if err != nil {
 			return err
 		}
-		if err := validateManagementStart(row, budget, command); err != nil {
+		if err := validateManagementStart(row, previous, budget, command); err != nil {
 			return err
 		}
 		// fromRow validates full binding; a new row gets its real identity on insert.
@@ -188,17 +189,20 @@ func applyManagement(ctx context.Context, tx *gorm.DB, row *model.StrategyInstan
 			return err
 		}
 	case ManagementUpdate:
-		if err := guardLongGridEdit(ctx, tx, row); err != nil {
-			return err
-		}
 		if row.Revision == math.MaxInt64 || command.Input == nil {
 			return ErrConflict
 		}
-		// Maker-only edits are read live by running processes; anything else
-		// still needs a stopped instance and a restart-loaded revision.
-		live := LiveMakerEdit(row.Template, row.Parameters, command.Input.Parameters)
+		// Running processes read every live value on each control refresh;
+		// anything else still needs a stopped instance and a restart-loaded
+		// revision.
+		live := LiveEdit(row.Parameters, command.Input.Parameters)
 		if row.DesiredRunning && !live {
 			return ErrConflict
+		}
+		if !live {
+			if err := guardLongGridEdit(ctx, tx, row); err != nil {
+				return err
+			}
 		}
 		in := &common.StrategyInstanceInput{
 			TemplateId:       row.TemplateId,

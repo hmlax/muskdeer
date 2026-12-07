@@ -38,7 +38,7 @@ func (r *Runtime) GetWashMarket(ctx context.Context, input *pb.WashMarketRequest
 	if err != nil {
 		return nil, err
 	}
-	op, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
+	op, cancel := context.WithTimeout(ctx, r.settings().OperationTimeout)
 	defer cancel()
 	rules, err := client.WashMarket(op, input.Symbol)
 	if err != nil || rules == nil || !time.Now().Before(rules.ValidUntil) {

@@ -1,5 +1,7 @@
 # Muskdeer — Codex 工作约定
 
+2026-12-07 用户要求所有策略实例的运行参数都可编辑（此前刷量等运行中不能改）。执行时序poll_interval_ms/operation_timeout_ms/lease_ttl_ms、market_maker四项铺单参数、固定网格与长网格全部参数、WashTrade数量上限/数量倍数/间隔在运行中可在商户后台修改，约1秒内生效：仅这些值变化时不递增修订、无需重启，控制版本CAS递增并追加完整历史；运行中改铺单梯子仍先过铺单检查（总额度与保证金），其他修改按当前账户政策完整校验。杠杆快照、schema、增删参数段、WashTrade模式（决定订阅源）、development_only、运行标识与配额及身份/绑定仍须停止、递增修订并重启加载。长网格新值用于下一次动作，已有批次、入场价与已存下一买入价不变。strategy铺单每次控制刷新、网格每tick读取，WashTrade与execution各一个每500ms一次查询的控制循环刷新内存，事件路径仍零数据库读写；共享SDK会话调用上限跟随当前最大操作期限。修改后约1秒内strategy与execution可能短暂不一致，被拒绝的刷量事件计失败不重发。迁移0009只替换guard_instance_revision触发器函数，四核心启动检查9条账本，部署须停止四核心、instanceupgrade升级后配套更新四核心镜像及商户前端；用户选择在dw业务库执行，bd不升级。本条替代同日运行中修改铺单参数条目中执行参数须停止后修改、其他策略运行中不可改的部分。见docs/DATABASE_PARAMETERS.md。
+
 2026-12-07 用户要求修复保证金不足时铺单停摆（dw上SOL倍数0.5时既不补单也不撤旧）。直发market_maker补单遇实时可用余额不足（保证金+最差费率超出，区别于账户总额度、单笔上限、停用等拒绝）时不再令整轮失败进入保护：本轮停止后续补单、仍发出已准备的部分并保持挂起。若本轮一笔未发，退旧时每侧深度下限由目标档数降为ceil(目标档数/2)，按离最优价由远到近撤出不在当前目标内的旧单以释放保证金，下一轮按原由近到远补单，逐轮轮换到新梯子；本轮已有补单时仍保留完整下限按原规则退旧。总额度/单笔/停用拒绝的原路径不变（基础容量内仍失败、额外容量仍安静停止）。轮次INFO汇总在保证金不足时附reason=QUOTE_MARGIN_SHORT。新鲜度、自成交、先补后撤（保证金允许时）、单一写入者、UNKNOWN不重发及128发送位不变；仅部署dw execution。见docs/DIRECT_MAKER_QUOTES.md。
 
 2026-12-07 用户同意铺单检查增加保证金校验：启动与运行中修改market_maker铺单参数时，Console检查除整梯名义不超过账户总额度外，还要求按新参数整梯保证金成本（名义/杠杆向上取整+名义×最差费率）的两倍不超过实时可用余额加本实例自有挂单占用的保证金成本（先铺新梯再撤旧需同时容纳两套梯子），不满足返回MAKER_MARGIN_INSUFFICIENT并拒绝写入；保证金成本公式由domain.QuoteMarginCost统一，execution下单校验共用且行为不变。管理后台实例列表“详情”（只读，muskdeer:instance:view）与“编辑”（muskdeer:instance:update）分为两个按钮。部署dw strategy、operator（放行新原因）与商户前端。见docs/DIRECT_MAKER_QUOTES.md。

@@ -27,7 +27,7 @@ func (c *Client) SubmitQuote(ctx context.Context, request gateway.QuoteRequest) 
 	if err != nil {
 		return nil, err
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	if err := op.Err(); err != nil {
 		return nil, errors.Join(errSDKNotDispatched, err)
@@ -55,7 +55,7 @@ func (c *Client) CancelQuote(ctx context.Context, request gateway.CancelRequest)
 	if err != nil {
 		return errors.Join(errSDKNotDispatched, err)
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	if err := op.Err(); err != nil {
 		return errors.Join(errSDKNotDispatched, err)

@@ -28,7 +28,7 @@ func checksum() string { return fmt.Sprintf("%x", sha256.Sum256([]byte(definitio
 
 // Match checks the complete consolidated ledger identity.
 func Match(rows []*model.SchemaMigration) bool {
-	return len(rows) == 8 && matchLongGridParameters(rows[:7]) && rows[7].Version == 8 && rows[7].Name == liveMakerParametersName && rows[7].Checksum == liveMakerParametersChecksum() && rows[7].DeleteAt == nil
+	return len(rows) == 9 && matchLiveMakerParameters(rows[:8]) && rows[8].Version == 9 && rows[8].Name == liveInstanceParametersName && rows[8].Checksum == liveInstanceParametersChecksum() && rows[8].DeleteAt == nil
 }
 
 func matchBaseline(row *model.SchemaMigration) bool {

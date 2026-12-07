@@ -25,7 +25,9 @@ func (r *Runtime) WashTrade(ctx context.Context, input *pb.WashTradeRequest) (*c
 	if err != nil {
 		return nil, err
 	}
-	base, err := native.WashTarget(r.cfg.Venue, input)
+	// One settings read checks this event; an edit applies to the next one.
+	cfg := r.settings()
+	base, err := native.WashTarget(cfg.Venue, input)
 	if err != nil || base.GetPrice() != input.GetPrice() || base.GetSide() != input.GetSide() {
 		return nil, status.Error(codes.InvalidArgument, native.MessageInvalid)
 	}
@@ -33,7 +35,7 @@ func (r *Runtime) WashTrade(ctx context.Context, input *pb.WashTradeRequest) (*c
 	if input.GetTrade() != nil {
 		until = input.GetTrade().GetValidUntilMs()
 	}
-	left := min(time.Until(time.UnixMilli(until))-50*time.Millisecond, r.cfg.OperationTimeout)
+	left := min(time.Until(time.UnixMilli(until))-50*time.Millisecond, cfg.OperationTimeout)
 	if left <= 0 {
 		return nil, status.Error(codes.InvalidArgument, native.MessageInvalid)
 	}
@@ -45,7 +47,7 @@ func (r *Runtime) WashTrade(ctx context.Context, input *pb.WashTradeRequest) (*c
 		return nil, status.Error(codes.FailedPrecondition, native.MessageInvalid)
 	}
 	timing.rules = time.Now()
-	target, err := native.WashTargetForMarket(r.cfg.Venue, input, rules.Market)
+	target, err := native.WashTargetForMarket(cfg.Venue, input, rules.Market)
 	if errors.Is(err, native.ErrWashMinimumAboveLimit) {
 		return nil, status.Error(codes.FailedPrecondition, native.MessageWashMinimumAboveLimit)
 	}
@@ -55,7 +57,7 @@ func (r *Runtime) WashTrade(ctx context.Context, input *pb.WashTradeRequest) (*c
 	if err := op.Err(); err != nil {
 		return nil, status.FromContextError(err).Err()
 	}
-	if err := r.admitWashFrequency(input, time.Now()); err != nil {
+	if err := r.admitWashFrequency(cfg, input, time.Now()); err != nil {
 		return nil, err
 	}
 	timing.validated = time.Now()

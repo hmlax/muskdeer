@@ -38,7 +38,7 @@ func (c *Client) Cancel(ctx context.Context, admission CancelAdmission) error {
 	if err != nil || digest != admission.Digest {
 		return ErrInvalidSubmit
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	var dispatched atomic.Bool
 	err = guard.WithCancellation(op, admission, func(send context.Context) error {

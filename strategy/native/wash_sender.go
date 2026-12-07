@@ -11,14 +11,13 @@ import (
 	execution "github.com/hmlax/muskdeer/deer/pb/execution/venue/v1"
 	"github.com/hmlax/muskdeer/deer/rpcclient"
 	values "github.com/hmlax/muskdeer/deer/trading/native"
-	"github.com/hmlax/muskdeer/deer/trading/venueconfig"
 	"github.com/hmlax/muskdeer/deer/trading/washflow"
 )
 
 // The source pipeline shares an expiring immutable view. A source worker owns
 // each load and the other bounded workers can cancel their wait independently.
 type washSender struct {
-	cfg   *venueconfig.RuntimeConfig
+	live  *washLive
 	mu    sync.Mutex
 	rules *execution.WashMarketRules
 	load  *washRuleLoad
@@ -38,7 +37,7 @@ func (s *washSender) send(ctx context.Context, client execution.ExecutionClient,
 		return nil, err
 	}
 	timing.RulesDone = time.Now()
-	target, err := values.WashTargetForMarket(s.cfg.Venue, input, rules.Market)
+	target, err := values.WashTargetForMarket(s.live.settings().Venue, input, rules.Market)
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +81,8 @@ func (s *washSender) currentRules(ctx context.Context, client execution.Executio
 	s.load = pending
 	s.mu.Unlock()
 	rules, err := client.GetWashMarket(ctx, &execution.WashMarketRequest{
-		StrategyInstanceId: s.cfg.InstanceID,
-		StrategyRevision:   s.cfg.Revision,
+		StrategyInstanceId: s.live.startup.InstanceID,
+		StrategyRevision:   s.live.startup.Revision,
 		Symbol:             symbol,
 	})
 	if err == nil && (rules.GetMarket() == nil || rules.GetValidUntilMs() <= time.Now().UnixMilli()) {

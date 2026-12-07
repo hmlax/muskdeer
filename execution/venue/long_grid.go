@@ -101,7 +101,9 @@ func (r *Runtime) evaluateLongGrid(ctx context.Context, book *common.VenueBook, 
 			return nil, err
 		}
 	}
-	rules, err := longgrid.Parse(r.cfg.LongGrid)
+	// Current values decide the next action; recorded lots, entry prices and
+	// the next buy price already stored stay as they were.
+	rules, err := longgrid.Parse(r.settings().LongGrid)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +222,7 @@ func definitiveGridRejection(err error) bool {
 func (r *Runtime) maintainLongGrid(ctx context.Context) error {
 	failed := false
 	for ctx.Err() == nil {
-		op, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
+		op, cancel := context.WithTimeout(ctx, r.settings().OperationTimeout)
 		var book *common.VenueBook
 		if r.factory != nil {
 			var sourceErr error

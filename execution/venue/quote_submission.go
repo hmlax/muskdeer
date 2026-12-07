@@ -140,10 +140,11 @@ func quoteSeedTargets(snapshot *commonv1.VenueSnapshot, targets []*commonv1.Venu
 
 // Include every active order plus earlier submissions before adding grid risk.
 func (r *Runtime) gridSubmissionRisk(cycle *quoteCycle, target *commonv1.VenueTarget) error {
-	if r.cfg.Grid == nil {
+	grid := r.settings().Grid
+	if grid == nil {
 		return nil
 	}
-	limit, err := native.Value(r.cfg.Grid.InventoryLimit, false, false)
+	limit, err := native.Value(grid.InventoryLimit, false, false)
 	if err != nil {
 		return err
 	}
@@ -184,7 +185,7 @@ func (r *Runtime) gridSubmissionRisk(cycle *quoteCycle, target *commonv1.VenueTa
 			sells = sells.Add(q)
 		}
 	}
-	budget, err := native.Value(r.cfg.Grid.TotalBudget, false, false)
+	budget, err := native.Value(grid.TotalBudget, false, false)
 	if err != nil || total.GreaterThan(budget) || net.Add(buys).GreaterThan(limit) || net.Sub(sells).LessThan(limit.Neg()) {
 		return ErrRiskLimit
 	}

@@ -303,13 +303,13 @@ func (r *Runtime) cancelManaged(ctx context.Context, profile *commonv1.VenueProf
 }
 
 func (r *Runtime) maximumTargets() int {
-	if r.cfg.Grid != nil {
-		return int(r.cfg.Grid.GridCount)
+	if grid := r.settings().Grid; grid != nil {
+		return int(grid.GridCount)
 	}
 	return 40
 }
 func (r *Runtime) validateGridTarget(book *commonv1.VenueBook, target *commonv1.VenueTarget) error {
-	p, err := strategyconfig.Grid(r.cfg.Grid)
+	p, err := strategyconfig.Grid(r.settings().Grid)
 	if err != nil {
 		return err
 	}

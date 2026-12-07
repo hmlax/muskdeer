@@ -106,8 +106,9 @@ func TestConfiguredWashLoadsAndControlsWithoutHistoryQueries(t *testing.T) {
 	if runtime.washControl.Load().active {
 		t.Fatal("stop not refreshed")
 	}
+	// The quantity is read live; a mode change still takes the next revision.
 	parameters := proto.CloneOf(row.Parameters)
-	parameters.WashTrade.Quantity = "0.02"
+	parameters.WashTrade.Mode = common.WashTradeMode_WASH_TRADE_MODE_BOOK
 	row, err = instanceconfig.ManageConfigured(ctx, setup.db, instanceconfig.ManagementWrite{
 		Operation:              instanceconfig.ManagementUpdate,
 		Subject:                "wash-test",

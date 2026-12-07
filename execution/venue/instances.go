@@ -165,7 +165,7 @@ func (r *Instances) run(ctx context.Context) (result error) {
 	if catalog != nil {
 		group.Go(func() error { return catalog.watch(work, r.ordered[0].logger) })
 	}
-	group.Go(func() error { return r.watchWashControls(work) })
+	group.Go(func() error { return r.watchControls(work) })
 	for _, child := range r.ordered {
 		group.Go(func() error { return child.maintainInstance(work) })
 	}
@@ -232,7 +232,7 @@ func (r *Runtime) maintainInstance(ctx context.Context) error {
 			gate := r.gates[AccountID(profile.UserId, profile.FundId)]
 			select {
 			case gate <- struct{}{}:
-				op, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
+				op, cancel := context.WithTimeout(ctx, r.settings().OperationTimeout)
 				err = r.protect(op, profile)
 				cancel()
 				<-gate

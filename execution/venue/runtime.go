@@ -38,9 +38,11 @@ type Runtime struct {
 	washNext    atomic.Int64
 	washSource  washSourceWindow
 	executionvenuev1.UnimplementedExecutionServer
-	db                 *gorm.DB
-	owner              string
-	cfg                *venueconfig.RuntimeConfig
+	db    *gorm.DB
+	owner string
+	cfg   *venueconfig.RuntimeConfig
+	// live holds cfg with the values edited while running; see settings.
+	live               atomic.Pointer[venueconfig.RuntimeConfig]
 	factory            *rpcclient.Factory
 	logger             *logging.Logger
 	gateway            gateway.Factory

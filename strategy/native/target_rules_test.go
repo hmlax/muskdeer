@@ -11,6 +11,7 @@ import (
 
 	common "github.com/hmlax/muskdeer/deer/pb/common/v1"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
+	"github.com/hmlax/muskdeer/deer/trading/instanceconfig"
 	values "github.com/hmlax/muskdeer/deer/trading/native"
 	"github.com/hmlax/muskdeer/deer/trading/venueconfig"
 )
@@ -145,7 +146,16 @@ func TestMakerTargetsUseLiveMakerParameters(t *testing.T) {
 	if err != nil || len(targets) != 4 || targets[0].Quantity != "0.01" {
 		t.Fatalf("startup targets=%v err=%v", targets, err)
 	}
-	state := &makerState{venue: liveVenue(cfg.Venue, &common.DepthMakerParameters{Depth: 1, QuantityFraction: "0.5", ReplacementFraction: "1", BridgeSlots: 1})}
+	parameters := &common.StrategyInstanceParameters{
+		SchemaVersion: instanceconfig.ParametersSchemaVersion,
+		Execution:     &common.StrategyExecutionParameters{PollIntervalMs: 200, OperationTimeoutMs: 1000, LeaseTtlMs: 3000, Leverage: 10},
+		MarketMaker:   &common.DepthMakerParameters{Depth: 1, QuantityFraction: "0.5", ReplacementFraction: "1", BridgeSlots: 1},
+	}
+	live, err := instanceconfig.LiveSettings(cfg, parameters)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &makerState{settings: live}
 	targets, err = rules.targets(t.Context(), state.config(cfg), profile, book, snapshot, nil)
 	if err != nil || len(targets) != 2 || targets[0].Price != "100.1" || targets[0].Quantity != "0.05" || targets[1].Quantity != "0.05" {
 		t.Fatalf("live targets=%v err=%v", targets, err)

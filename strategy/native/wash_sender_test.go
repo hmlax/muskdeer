@@ -39,7 +39,7 @@ func TestWashStrategyRaisesCalculatedQuantityBeforeSendingAndRefreshesRules(t *t
 		},
 		ValidUntilMs: time.Now().Add(time.Second).UnixMilli(),
 	}}
-	sender := &washSender{cfg: cfg}
+	sender := &washSender{live: newWashLive(cfg)}
 	input := &pb.WashTradeRequest{
 		StrategyInstanceId: cfg.InstanceID,
 		StrategyRevision:   cfg.Revision,
@@ -77,7 +77,7 @@ func TestWashStrategyKeepsSufficientQuantityAndDoesNotWriteAboveCap(t *testing.T
 		},
 		ValidUntilMs: time.Now().Add(time.Second).UnixMilli(),
 	}}
-	sender := &washSender{cfg: cfg}
+	sender := &washSender{live: newWashLive(cfg)}
 	input := &pb.WashTradeRequest{
 		Symbol: "BTCUSDT",
 		Source: &pb.WashTradeRequest_Trade{Trade: sourceWashTrade("42")},

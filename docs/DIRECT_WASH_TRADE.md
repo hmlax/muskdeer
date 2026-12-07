@@ -1,5 +1,7 @@
 # 当前 WashTrade 直发链路
 
+2026-12-07：运行中可修改数量上限`quantity`、数量倍数`quantity_fraction`与间隔`interval_ms`（及执行时序），不递增修订、无需重启。strategy与execution各有一个每500ms一次查询的控制循环刷新全部实例的当前值，事件路径仍只读内存、零数据库读写；聚合成交模式下间隔在0（跟随成交）与正值（采样）间切换时，strategy立即按新结构重建订阅。修改后约1秒内两侧可能短暂不一致，被execution拒绝的事件计入失败、不重发。模式`mode`、`development_only`和运行标识/配额仍须停止并重启加载。见[运行中修改全部运行参数](DATABASE_PARAMETERS.md#运行中修改全部运行参数2026-12-07)。
+
 2026-11-20 用户进一步要求当前开发合成成交跟随所选聚合成交源频率，并将数量向上量化。数据库 `wash_trade.interval_ms=0` 明确表示源事件触发，仅用于当前 development_only 聚合成交实例；正值仍表示原采样间隔，book 模式不接受零间隔。旧批次运行仍要求正间隔。
 
 当前 `strategy_instances` 的 development_only WashTrade 使用：

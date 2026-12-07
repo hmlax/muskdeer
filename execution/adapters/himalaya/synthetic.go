@@ -43,7 +43,7 @@ func (c *Client) WashTrade(ctx context.Context, input *gateway.SyntheticRequest)
 	default:
 		return nil, errors.Join(gateway.ErrNotDispatched, ErrInvalidSubmit)
 	}
-	op, cancel := context.WithTimeout(ctx, c.timeout)
+	op, cancel := context.WithTimeout(ctx, c.operationTimeout())
 	defer cancel()
 	rules, err := c.washRules(op, input.Symbol)
 	if err != nil {

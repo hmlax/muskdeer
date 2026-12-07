@@ -101,7 +101,9 @@ func (r *Runtime) maintainMaker(ctx context.Context) error {
 	profile := r.cfg.Venue.Profiles[0]
 	failed := false
 	hadTarget := false
-	return r.mailbox.runAdmitted(ctx, r.cfg.OperationTimeout, r.admitMakerTurn, func(work context.Context, plan *pb.QuotePlan) error {
+	// Each turn takes the instance's current operation timeout.
+	timeout := func() time.Duration { return r.settings().OperationTimeout }
+	return r.mailbox.runAdmitted(ctx, timeout, r.admitMakerTurn, func(work context.Context, plan *pb.QuotePlan) error {
 		work, span := r.factory.StartOperation(work, "execution.quote")
 		defer span.End()
 		span.SetAttributes(attribute.String("market.symbol", profile.Symbol))
@@ -134,7 +136,7 @@ func (r *Runtime) admitMakerTurn(ctx context.Context) (context.Context, func(), 
 	if r.quoteTurns == nil {
 		return ctx, func() {}, nil
 	}
-	wait, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
+	wait, cancel := context.WithTimeout(ctx, r.settings().OperationTimeout)
 	defer cancel()
 	finish := func(error) {}
 	if r.factory != nil {

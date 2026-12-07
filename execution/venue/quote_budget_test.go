@@ -92,7 +92,7 @@ func TestQuoteMailboxSelectsLatestIntentAndStartsDeadlineAfterOwnerAdmission(t *
 	stop := errors.New("observed latest intent")
 	done := make(chan error, 1)
 	go func() {
-		done <- mailbox.runAdmitted(ctx, time.Second, func(ctx context.Context) (context.Context, func(), error) {
+		done <- mailbox.runAdmitted(ctx, func() time.Duration { return time.Second }, func(ctx context.Context) (context.Context, func(), error) {
 			permit, err := budget.acquire(ctx)
 			if err != nil {
 				return ctx, nil, err
