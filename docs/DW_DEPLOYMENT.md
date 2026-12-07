@@ -20,7 +20,7 @@
 - 五个镜像打成一个归档（269597435字节）传输，SHA256一致，各镜像源码摘要标签一致；Compose只改13行（四核心image/VERSION/BUILD、merchant-ui image）。
 - 切换（UTC）：07:10:11停止四核心（4秒）；07:10:15以新execution镜像一次性容器运行`instanceupgrade`（加`-T`并将stdin置空，避免读走后续脚本），升级并校验成功；新四核心07:10:33全部healthy，交易中断约22秒。07:10:45更新merchant-ui，HTTP 200，新包含运行中编辑提示、不再含“先停止再编辑”。
 - 发布后：只读快照仅触发器函数摘要变化并新增第9条账本`0009_live_instance_parameters.sql`（校验和`91afff95…`与本地一致）；实例启停/修订/控制版本合计、参数摘要、943条历史及账户政策摘要与发布前完全一致。四核心重启0次。
-- 运行观察（07:12–07:16每分钟窗口）：98个铺单均有`QUOTE_SEND_STATS`，99个WashTrade均有`WASH_SOURCE_STATS`。`SYNTHETIC_UNKNOWN`占两类结果日志8.0%–24.7%（重启后前两分钟较高），全部为`receive_response`阶段`DeadlineExceeded`（源有效期内500毫秒以下未收到回复），与此前dw窗口5.6%–12.6%同类；发布前同时段日志已随容器重建丢失，无法同窗比较。ADAUSDT每分钟约40–57轮遇保证金不足（`QUOTE_MARGIN_SHORT`），90秒内下单596笔、撤单601笔持续轮换，未停摆；NEARUSDT偶发。
+- 运行观察（07:12–07:16每分钟窗口）：98个铺单均有`QUOTE_SEND_STATS`，99个WashTrade均有`WASH_SOURCE_STATS`。`SYNTHETIC_UNKNOWN`占两类结果日志8.0%–24.7%（重启后前两分钟较高），全部为`receive_response`阶段`DeadlineExceeded`（源有效期内500毫秒以下未收到回复），与此前dw窗口5.6%–12.6%同类；发布前同时段日志已随容器重建丢失，无法同窗比较。ADAUSDT每分钟约40–57轮遇保证金不足（`QUOTE_MARGIN_SHORT`），90秒内下单596笔、撤单601笔持续轮换，未停摆；NEARUSDT偶发。07:17–07:19复核：120秒内`QUOTE_MARGIN_SHORT`共23轮且全部为ADAUSDT（INFO RECOVERING、cancelled>0，后续轮次继续下单），无`RISK_LIMIT`日志（此前06:01的AKE、XRP保证金拒绝未再出现）；SOLUSDT（实例1，倍数0.5）持续输出`QUOTE_SEND_STATS`，120秒内277轮共下单437笔、撤单578笔，未遇保证金不足。
 - 回滚：原四核心与merchant-ui镜像及`compose-before`保留在dw `.deploy/live-params-20261207/`；旧核心在9条账本上拒绝就绪，回滚须恢复0008触发器函数并删除第9条账本记录，不自动执行。私有材料位于本机`.cache/live-params-20261207/`与dw同名目录。
 - 待确认：由用户在后台对运行中的实例做一次实际修改（如WashTrade数量或执行时序）验证生效。
 
