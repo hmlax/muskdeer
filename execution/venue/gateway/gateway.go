@@ -134,6 +134,12 @@ type SubmitRequest struct {
 type SubmitResult struct {
 	OrderID  uint64
 	ClientID string
+	// Status is the venue state the receipt reported (native.Status*), or
+	// empty when the receipt carried none. Executed reports any executed
+	// quantity. Only an open receipt with nothing executed shows the request
+	// resting unchanged at its price when the call returned.
+	Status   string
+	Executed bool
 }
 
 // GetOrderID returns zero when no acknowledgement was received.

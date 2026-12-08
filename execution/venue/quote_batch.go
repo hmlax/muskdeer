@@ -223,7 +223,7 @@ func (r *Runtime) sendQuoteWave(ctx context.Context, cycle *quoteCycle, requests
 			return err
 		}
 		work = withQuoteConfigChecked(work)
-		results := make([]error, len(batch))
+		results := make([]gateway.QuoteOutcome, len(batch))
 		if batching {
 			results = r.sendDirectQuoteBatches(work, cycle, client, batch)
 		} else {
@@ -232,7 +232,10 @@ func (r *Runtime) sendQuoteWave(ctx context.Context, cycle *quoteCycle, requests
 			// batch-capable client still uses one-item BatchPlace in this path.
 			var group sync.WaitGroup
 			for index, request := range batch {
-				group.Go(func() { results[index] = r.sendDirectQuote(work, cycle, request) })
+				group.Go(func() {
+					receipt, err := r.sendDirectQuote(work, cycle, request)
+					results[index] = gateway.QuoteOutcome{Result: receipt, Err: err}
+				})
 			}
 			group.Wait()
 		}
@@ -240,9 +243,11 @@ func (r *Runtime) sendQuoteWave(ctx context.Context, cycle *quoteCycle, requests
 		// Never replay an ambiguous send or dispatch the remaining batch on failure.
 		release()
 		var failures []error
-		for _, err := range results {
+		for index, outcome := range results {
+			err := outcome.Err
 			if err == nil {
 				cycle.result.Placed++
+				cycle.placed = append(cycle.placed, quotePlacement{request: batch[index], receipt: outcome.Result})
 				continue
 			}
 			if errors.Is(err, errQuoteRefreshBusy) {

@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hmlax/muskdeer/deer/trading/domain"
+	"github.com/hmlax/muskdeer/deer/trading/native"
 	"github.com/hmlax/muskdeer/execution/venue/gateway"
 )
 
@@ -178,5 +179,32 @@ func TestMakerBatchInvalidScopeOrCanceledContextHasNoSDKCall(t *testing.T) {
 				t.Fatal("local refusal sent an SDK request")
 			}
 		})
+	}
+}
+
+// Retirement may count a placement from its receipt only when the receipt
+// shows it resting unchanged, so the receipt keeps the venue status and
+// whether anything executed.
+func TestMakerBatchReceiptsKeepStatusAndExecution(t *testing.T) {
+	peer := &batchQuotePeer{
+		sdkPeer: &sdkPeer{},
+		edit: func(reply *pb.BatchPlaceResponse) {
+			partial := reply.Results[1].GetResponse()
+			partial.Status, partial.ExecutedQuantity, partial.RemainingQuantity = "PARTIALLY_FILLED", 3, 7
+			filled := reply.Results[2].GetResponse()
+			filled.Status, filled.ExecutedQuantity, filled.IsComplete = "FILLED", 10, true
+		},
+	}
+	client := sdkClient(t, peer, nil)
+	got := client.SubmitQuoteBatch(t.Context(), batchQuoteRequests())
+	want := []gateway.SubmitResult{
+		{OrderID: 100, ClientID: "batch-near", Status: native.StatusOpen},
+		{OrderID: 101, ClientID: "batch-middle", Status: native.StatusPartial, Executed: true},
+		{OrderID: 102, ClientID: "batch-far", Status: native.StatusFilled, Executed: true},
+	}
+	for i, outcome := range got {
+		if outcome.Err != nil || outcome.Result == nil || *outcome.Result != want[i] {
+			t.Fatalf("receipt %d = %+v (%v), want %+v", i, outcome.Result, outcome.Err, want[i])
+		}
 	}
 }

@@ -43,8 +43,8 @@ func quoteBatchPrefix(requests []gateway.QuoteRequest, maxOrders, maxCalls int) 
 // sendDirectQuoteBatches groups only within an already budgeted wave. The
 // process permit counts one slot per BatchPlace call; each optional member
 // also retains its own refresh slot. No state is mutated until all group owners have joined.
-func (r *Runtime) sendDirectQuoteBatches(ctx context.Context, cycle *quoteCycle, client gateway.QuoteBatchClient, requests []gateway.QuoteRequest) []error {
-	results := make([]error, len(requests))
+func (r *Runtime) sendDirectQuoteBatches(ctx context.Context, cycle *quoteCycle, client gateway.QuoteBatchClient, requests []gateway.QuoteRequest) []gateway.QuoteOutcome {
+	results := make([]gateway.QuoteOutcome, len(requests))
 	contexts := make([]context.Context, len(requests))
 	var cleanups []func()
 	defer func() {
@@ -61,7 +61,7 @@ func (r *Runtime) sendDirectQuoteBatches(ctx context.Context, cycle *quoteCycle,
 	for i, request := range requests {
 		bounded, release, err := r.admitDirectQuote(ctx, cycle, request)
 		if err != nil {
-			results[i] = err
+			results[i] = gateway.QuoteOutcome{Err: err}
 			continue
 		}
 		contexts[i] = bounded
@@ -98,8 +98,10 @@ func (r *Runtime) sendDirectQuoteBatches(ctx context.Context, cycle *quoteCycle,
 	return results
 }
 
-func (r *Runtime) dispatchQuoteBatch(ctx context.Context, cycle *quoteCycle, client gateway.QuoteBatchClient, requests []gateway.QuoteRequest) []error {
-	results := make([]error, len(requests))
+// dispatchQuoteBatch returns each request's outcome; a receipt is kept only
+// with a nil error.
+func (r *Runtime) dispatchQuoteBatch(ctx context.Context, cycle *quoteCycle, client gateway.QuoteBatchClient, requests []gateway.QuoteRequest) []gateway.QuoteOutcome {
+	results := make([]gateway.QuoteOutcome, len(requests))
 	deadline, bounded := ctx.Deadline()
 	until := time.UnixMilli(min(cycle.authority.Book.GetValidUntilMs(), cycle.snapshot.GetValidUntilMs())).Add(-50 * time.Millisecond)
 	err := ctx.Err()
@@ -108,7 +110,7 @@ func (r *Runtime) dispatchQuoteBatch(ctx context.Context, cycle *quoteCycle, cli
 	}
 	if err != nil {
 		for i := range results {
-			results[i] = err
+			results[i] = gateway.QuoteOutcome{Err: err}
 		}
 		return results
 	}
@@ -128,11 +130,22 @@ func (r *Runtime) dispatchQuoteBatch(ctx context.Context, cycle *quoteCycle, cli
 		// These timestamps bound the shared batch RPC. They do not pretend to
 		// measure individual server execution within the sequential batch.
 		r.publishQuoteFlow(ctx, cycle, request, outcome.Result, started, finished, outcome.Err)
-		results[i] = outcome.Err
+		if outcome.Err != nil {
+			outcome.Result = nil
+		}
+		results[i] = outcome
 	}
 	call, ok := observation.Load()
-	r.noteQuoteCall(quoteOperationPlace, len(requests), quoteBatchOutcome(results), call, ok)
+	r.noteQuoteCall(quoteOperationPlace, len(requests), quoteBatchOutcome(quoteOutcomeErrors(results)), call, ok)
 	return results
+}
+
+func quoteOutcomeErrors(outcomes []gateway.QuoteOutcome) []error {
+	errs := make([]error, len(outcomes))
+	for i, outcome := range outcomes {
+		errs[i] = outcome.Err
+	}
+	return errs
 }
 
 // quoteBatchOutcome names a whole call for QUOTE_SEND_STATS: any ambiguous

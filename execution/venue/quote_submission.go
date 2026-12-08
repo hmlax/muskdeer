@@ -12,6 +12,7 @@ import (
 	executionvenuev1 "github.com/hmlax/muskdeer/deer/pb/execution/venue/v1"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
 	"github.com/hmlax/muskdeer/deer/trading/native"
+	"github.com/hmlax/muskdeer/execution/venue/gateway"
 )
 
 // quoteCycle is owned by one admitted reconcile call; all request pointers are
@@ -46,6 +47,17 @@ type quoteCycle struct {
 	// the fund gate. Policy updates and account disabling take the same gate,
 	// so it is the current policy for every send of this round.
 	budget *commonmodelv1.TradingAccountPolicy
+	// placed pairs each confirmed placement since the round's observation
+	// with its receipt; retirement may count resting receipts instead of
+	// re-reading the account.
+	placed []quotePlacement
+	// reread records that retirement re-read the account after placing.
+	reread bool
+}
+
+type quotePlacement struct {
+	request gateway.QuoteRequest
+	receipt *gateway.SubmitResult
 }
 
 func (r *Runtime) submitQuote(ctx context.Context, cycle *quoteCycle, target *commonv1.VenueTarget) error {

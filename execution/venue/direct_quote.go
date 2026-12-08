@@ -81,11 +81,13 @@ func (r *Runtime) submitDirectQuote(ctx context.Context, cycle *quoteCycle, targ
 	if err != nil {
 		return err
 	}
-	if err := r.sendDirectQuote(ctx, cycle, request); err != nil {
+	receipt, err := r.sendDirectQuote(ctx, cycle, request)
+	if err != nil {
 		return err
 	}
 	cycle.result.Placed++
 	cycle.admitted = append(cycle.admitted, target)
+	cycle.placed = append(cycle.placed, quotePlacement{request: request, receipt: receipt})
 	return nil
 }
 
@@ -116,24 +118,29 @@ func (r *Runtime) prepareDirectQuote(ctx context.Context, cycle *quoteCycle, tar
 	return request, nil
 }
 
-func (r *Runtime) sendDirectQuote(ctx context.Context, cycle *quoteCycle, request gateway.QuoteRequest) error {
+// sendDirectQuote returns the receipt only alongside a nil error.
+func (r *Runtime) sendDirectQuote(ctx context.Context, cycle *quoteCycle, request gateway.QuoteRequest) (*gateway.SubmitResult, error) {
 	client, ok := r.client.Load().Client.(gateway.QuoteClient)
 	if !ok {
-		return ErrInvalidConfig
+		return nil, ErrInvalidConfig
 	}
 	bounded, release, err := r.admitDirectQuote(ctx, cycle, request)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer release()
 	if batch, ok := client.(gateway.QuoteBatchClient); ok {
-		return r.dispatchQuoteBatch(bounded, cycle, batch, []gateway.QuoteRequest{request})[0]
+		outcome := r.dispatchQuoteBatch(bounded, cycle, batch, []gateway.QuoteRequest{request})[0]
+		return outcome.Result, outcome.Err
 	}
 	markQuoteObservationDirty(bounded)
 	started := time.Now()
 	response, err := client.SubmitQuote(bounded, request)
 	r.publishQuoteFlow(bounded, cycle, request, response, started, time.Now(), err)
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return response, nil
 }
 
 // admitDirectQuote preserves the per-order admission and freshness checks for

@@ -15,8 +15,10 @@ import (
 	"github.com/hmlax/muskdeer/deer/trading/native"
 )
 
-// Fill bridge capacity first, then read the venue before retiring old quotes.
-// A send acknowledgement alone cannot stand in for a visible replacement.
+// Fill bridge capacity first, then retire old quotes against what now rests.
+// The direct maker counts receipts that show each placement resting unchanged
+// (see placedQuoteSnapshot); any other receipt, or a round whose observation
+// is too old for retirement and a refill, re-reads the venue first.
 func (r *Runtime) maintainCurrentDepth(ctx context.Context, cycle *quoteCycle, wanted map[string]*SubmitRequest, cutover bool) (*execution.QuoteResult, error) {
 	if !cutover {
 		if err := r.cancelObsolete(ctx, cycle.profile, cycle.lease, cycle.snapshot, cycle.retained, cycle.result, false); err != nil {
@@ -80,11 +82,11 @@ func (r *Runtime) fillQuoteDepth(ctx context.Context, cycle *quoteCycle) error {
 
 func (r *Runtime) finishQuoteDepth(ctx context.Context, cycle *quoteCycle, wanted map[string]*SubmitRequest) (*execution.QuoteResult, error) {
 	if cycle.result.Placed > 0 {
-		snapshot, err := r.refresh(ctx, cycle.profile, cycle.lease, cycle.authority.Book)
+		snapshot, reread, err := r.retirementSnapshot(ctx, cycle)
 		if err != nil {
 			return nil, err
 		}
-		cycle.snapshot, cycle.admitted = snapshot, nil
+		cycle.snapshot, cycle.admitted, cycle.placed, cycle.reread = snapshot, nil, nil, reread
 		cycle.cancelling = r.pendingQuoteCancellations(snapshot)
 		retained, err := retainQuoteOrders(cycle.profile, quoteRetentionSnapshot(snapshot, cycle.cancelling), wanted, true, r.cycleReplacementFraction(cycle))
 		if err != nil {
@@ -131,6 +133,11 @@ func (r *Runtime) finishQuoteDepth(ctx context.Context, cycle *quoteCycle, wante
 	if cycle.marginShort {
 		// Margin refusals no longer fail the round; say so on its summary.
 		attrs = append(attrs, slog.String("reason", reasonQuoteMarginShort))
+	}
+	if cycle.reread && r.directMaker() {
+		// A receipt did not show every placement resting unchanged, or the
+		// observation was too old: retirement re-read the account.
+		attrs = append(attrs, slog.Bool("reread", true))
 	}
 	if err := r.logger.LogAttrs(ctx, slog.LevelInfo, cycle.result.State, attrs...); err != nil {
 		return nil, err

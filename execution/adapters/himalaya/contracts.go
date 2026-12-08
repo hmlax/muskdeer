@@ -80,6 +80,8 @@ func submitResult(response *pb.PlaceOrderResponse) *gateway.SubmitResult {
 	return &gateway.SubmitResult{
 		OrderID:  response.OrderId,
 		ClientID: response.ClientId,
+		Status:   response.Status,
+		Executed: response.ExecutedQuantity > 0,
 	}
 }
 
