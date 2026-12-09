@@ -4,6 +4,7 @@ package venue
 
 import (
 	"context"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/shopspring/decimal"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hmlax/muskdeer/deer/logging"
 	common "github.com/hmlax/muskdeer/deer/pb/common/v1"
 	pb "github.com/hmlax/muskdeer/deer/pb/execution/venue/v1"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
@@ -84,6 +86,16 @@ func slideSetup(t *testing.T) (*Runtime, *quoteCycle, map[string]*SubmitRequest,
 	single.Client = setup.client
 	close(single.release)
 	runtime.quoteBudget = newQuoteSendBudget(maximumConcurrentQuoteSends)
+	logger, err := logging.New(t.Context(), nil, logging.Identity{Service: "execution", Instance: "slice-test"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := logger.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	runtime.logger = logger
 	if runtime.mailbox == nil {
 		runtime.mailbox = newQuoteMailbox()
 	}
@@ -207,12 +219,20 @@ func TestMakerSlicingStopsWhenANewerPriceArrives(t *testing.T) {
 	client.placed = func(int) { once.Do(func() { runtime.mailbox.offer(next) }) }
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	result, err := runtime.maintainCurrentDepth(ctx, cycle, wanted, true)
+	// Slice and retire only: the same-round refill from the newest target
+	// reads the source over RPC, which this fixture does not provide.
+	if err := runtime.slideQuoteDepth(ctx, cycle, wanted); err != nil {
+		t.Fatal(err)
+	}
+	result, err := runtime.finishQuoteDepth(ctx, cycle, wanted)
 	if err != nil {
 		t.Fatal(err)
 	}
 	client.mu.Lock()
 	defer client.mu.Unlock()
+	if result.Cancelled == 0 || !slices.Equal(client.log[len(client.log)-1:], []string{"cancel " + strconv.Itoa(int(result.Cancelled))}) {
+		t.Fatalf("log %v cancelled=%d, want the round to retire against the newer target after its one slice", client.log, result.Cancelled)
+	}
 	old := 0
 	for _, batch := range client.batches {
 		for _, request := range batch {
