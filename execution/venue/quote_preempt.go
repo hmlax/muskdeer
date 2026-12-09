@@ -39,7 +39,7 @@ func (r *Runtime) quoteRetirementDeferral(cycle *quoteCycle) (*quoteDeferral, er
 	if next == nil || !quotePriceMovedTo(cycle.plan, next) {
 		return nil, nil
 	}
-	if cycle.snapshot.GetValidUntilMs() <= time.Now().UnixMilli() {
+	if !cycle.viewUntimed && cycle.snapshot.GetValidUntilMs() <= time.Now().UnixMilli() {
 		return nil, native.ErrInvalid
 	}
 	best := make(map[domain.Side]decimal.Decimal)

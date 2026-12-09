@@ -123,7 +123,7 @@ func (r *Runtime) warnQuoteDrain(ctx context.Context, cycle *quoteCycle, selecte
 			slog.String("symbol", cycle.profile.Symbol), slog.String("reason", reasonQuoteSideExhaustion), slog.String("side", string(side)),
 			slog.Int("active", count), slog.Int("selected", removed[side]), slog.Uint64("placed", uint64(cycle.result.Placed)),
 			slog.Int64("source_left_ms", cycle.authority.Book.ValidUntilMs-now.UnixMilli()),
-			slog.Int64("snapshot_left_ms", cycle.snapshot.ValidUntilMs-now.UnixMilli()),
+			slog.Int64("account_age_ms", now.UnixMilli()-cycle.snapshot.StartedAtMs),
 			slog.Int64("operation_left_ms", deadline.Sub(now).Milliseconds())); err != nil {
 			return err
 		}

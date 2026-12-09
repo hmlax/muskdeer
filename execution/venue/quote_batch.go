@@ -147,7 +147,7 @@ func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) e
 				cycle.touchClamps[domain.Side(target.Side)], _ = native.Value(target.Price, false, false)
 			}
 			deadline, bounded := ctx.Deadline()
-			remaining := time.Until(time.UnixMilli(min(cycle.authority.Book.ValidUntilMs, cycle.snapshot.ValidUntilMs)))
+			remaining := time.Until(time.UnixMilli(cycle.sendUntilMs()))
 			if !bounded || min(remaining, time.Until(deadline)) <= minimumLiveSDKWindow+50*time.Millisecond {
 				cycle.retained.pending = true
 				cursor = len(cycle.targets)
@@ -204,7 +204,7 @@ func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) e
 }
 
 func (r *Runtime) sendQuoteWave(ctx context.Context, cycle *quoteCycle, requests []gateway.QuoteRequest) error {
-	until := time.UnixMilli(min(cycle.authority.Book.GetValidUntilMs(), cycle.snapshot.GetValidUntilMs())).Add(-minimumLiveSDKWindow - 50*time.Millisecond)
+	until := time.UnixMilli(cycle.sendUntilMs()).Add(-minimumLiveSDKWindow - 50*time.Millisecond)
 	for cursor := 0; cursor < len(requests); {
 		client, batching := r.quoteBatchClient()
 		var work context.Context

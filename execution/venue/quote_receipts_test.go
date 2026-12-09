@@ -30,6 +30,11 @@ type receiptRoundClient struct {
 	observed  *common.VenueSnapshot
 	mu        sync.Mutex
 	cancelled []uint64
+	// The market-only read (see quote_view_test.go) answers market, or
+	// marketErr, and counts its calls in markets.
+	markets   atomic.Int64
+	market    *common.VenueMarket
+	marketErr error
 }
 
 func (c *receiptRoundClient) Read(context.Context, gateway.Scope) (*gateway.Observation, error) {

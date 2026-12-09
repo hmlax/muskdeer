@@ -103,7 +103,7 @@ func (r *Runtime) sendDirectQuoteBatches(ctx context.Context, cycle *quoteCycle,
 func (r *Runtime) dispatchQuoteBatch(ctx context.Context, cycle *quoteCycle, client gateway.QuoteBatchClient, requests []gateway.QuoteRequest) []gateway.QuoteOutcome {
 	results := make([]gateway.QuoteOutcome, len(requests))
 	deadline, bounded := ctx.Deadline()
-	until := time.UnixMilli(min(cycle.authority.Book.GetValidUntilMs(), cycle.snapshot.GetValidUntilMs())).Add(-50 * time.Millisecond)
+	until := time.UnixMilli(cycle.sendUntilMs()).Add(-50 * time.Millisecond)
 	err := ctx.Err()
 	if err == nil && (!bounded || min(time.Until(deadline), time.Until(until)) < minimumLiveSDKWindow) {
 		err = native.ErrInvalid

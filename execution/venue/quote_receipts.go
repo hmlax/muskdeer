@@ -17,7 +17,8 @@ import (
 // observation must remain for receipts to stand in for the re-read: one cancel
 // call plus a same-round refill's minimumLiveSDKWindow. A slower round
 // re-reads as before, so neither retirement nor its refill loses a valid
-// observation.
+// observation. A round that carries its view across rounds (the direct maker,
+// see quote_view.go) has no such window.
 const receiptViewMinimumValidity = time.Second
 
 // retirementSnapshot returns the venue view that retirement counts against
@@ -36,13 +37,12 @@ func (r *Runtime) retirementSnapshot(ctx context.Context, cycle *quoteCycle) (*c
 // absorbed (a slice's), when every receipt shows its order resting unchanged: open,
 // nothing executed, the request's own client ID and a new order ID. The
 // placements' margin comes off the observed available balance, never below
-// zero; positions and the observation window stay the round's own, so nothing
-// extends freshness. Fills of older orders since the observation stay unseen
-// until the next round reads the account.
+// zero; positions and the observation times stay the round's own. Fills of
+// older orders since the observation stay unseen until the account is read.
 func placedQuoteSnapshot(cycle *quoteCycle) (*common.VenueSnapshot, bool) {
 	observed := cycle.snapshot
 	if len(cycle.placed) == 0 || len(cycle.placed) != int(cycle.result.GetPlaced()-cycle.viewPlaced) || observed.GetMarket() == nil ||
-		time.Until(time.UnixMilli(observed.GetValidUntilMs())) < receiptViewMinimumValidity {
+		!cycle.viewUntimed && time.Until(time.UnixMilli(observed.GetValidUntilMs())) < receiptViewMinimumValidity {
 		return nil, false
 	}
 	available, e1 := domain.ParseLedgerDecimal(observed.GetAvailable(), false, true)

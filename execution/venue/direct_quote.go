@@ -159,9 +159,9 @@ func (r *Runtime) admitDirectQuote(ctx context.Context, cycle *quoteCycle, reque
 			release()
 		}
 	}()
-	// Admission waits consume the original observation window. They cannot
-	// authorize a stale send or extend either freshness deadline.
-	until := time.UnixMilli(min(cycle.authority.Book.GetValidUntilMs(), cycle.snapshot.GetValidUntilMs())).Add(-50 * time.Millisecond)
+	// Admission waits consume the original source window. They cannot
+	// authorize a stale send or extend the freshness deadline.
+	until := time.UnixMilli(cycle.sendUntilMs()).Add(-50 * time.Millisecond)
 	admit, stop := context.WithDeadline(ctx, until.Add(-minimumLiveSDKWindow))
 	defer stop()
 	urgent := cycle.needsQuoteDepth() || cycle.needsQuoteTouch(request)

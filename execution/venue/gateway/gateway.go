@@ -84,6 +84,13 @@ type QuoteCancelBatchClient interface {
 	CancelQuoteBatch(context.Context, []CancelRequest) []error
 }
 
+// QuoteMarketClient reads a symbol's normalized market rules, health and mark
+// price without reading the fund, for maker rounds that carry their account
+// view instead of reading the account.
+type QuoteMarketClient interface {
+	ReadQuoteMarket(context.Context, Scope) (*commonv1.VenueMarket, error)
+}
+
 // WashClient publishes one development market-data event without persistence.
 type WashClient interface {
 	WashMarket(context.Context, string) (*WashMarketRules, error)

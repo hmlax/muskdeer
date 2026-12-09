@@ -154,6 +154,9 @@ func orderKey(order *commonv1.VenueOrder) (string, decimal.Decimal, error) {
 }
 
 func (r *Runtime) protect(ctx context.Context, profile *commonv1.VenueProfilePolicy) error {
+	if r.directMaker() {
+		r.dropQuoteView()
+	}
 	if r.cfg.InstanceID > 0 {
 		current, err := r.accountProfile(ctx, profile)
 		if err != nil {
@@ -247,6 +250,9 @@ func (r *Runtime) protectObserved(ctx context.Context, profile *commonv1.VenuePr
 }
 
 func (r *Runtime) cancelManaged(ctx context.Context, profile *commonv1.VenueProfilePolicy) error {
+	if r.directMaker() {
+		r.dropQuoteView()
+	}
 	if r.cfg.LongGrid != nil {
 		_, snapshot, err := r.read(ctx, profile)
 		if err != nil {

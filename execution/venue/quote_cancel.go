@@ -45,6 +45,7 @@ func (r *Runtime) cancelQuoteRetirements(ctx context.Context, cycle *quoteCycle,
 		}
 		// Only acknowledged cancellations may stop blocking a same-round refill.
 		cycle.retired = append(cycle.retired, batch...)
+		cycle.cancelled = append(cycle.cancelled, batch...)
 	}
 	return nil
 }

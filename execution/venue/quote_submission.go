@@ -62,6 +62,20 @@ type quoteCycle struct {
 	// viewPlaced is result.Placed when the round's view last absorbed its
 	// placements; placements beyond it still await their receipts.
 	viewPlaced uint32
+	// viewUntimed marks a round that carries its account view across rounds
+	// (the direct maker): the view's age bounds none of its sends.
+	viewUntimed bool
+	// viewCarried marks a round that started from the view the previous
+	// round kept rather than from an account read.
+	viewCarried bool
+	// viewEpoch is the count of writes outside the rounds that this round
+	// started under; a view it keeps is unusable once another write happens.
+	viewEpoch uint64
+	// cancelled holds every cancellation the round acknowledged since its
+	// view was last read from the account; viewCancelled is result.Cancelled
+	// at that read.
+	cancelled     []*commonv1.VenueOrder
+	viewCancelled uint32
 }
 
 type quotePlacement struct {

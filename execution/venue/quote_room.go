@@ -35,6 +35,8 @@ func (r *Runtime) makeQuoteRoom(ctx context.Context, cycle *quoteCycle, wanted m
 		return err
 	}
 	cycle.snapshot, cycle.retained = snapshot, retained
+	// The read already shows the room's cancellations.
+	cycle.cancelled, cycle.viewCancelled = nil, cycle.result.GetCancelled()
 	return nil
 }
 

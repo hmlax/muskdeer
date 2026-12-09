@@ -53,6 +53,7 @@ func (r *Runtime) maintainCurrentDepth(ctx context.Context, cycle *quoteCycle, w
 	if err := r.refillAfterRetirement(ctx, cycle); err != nil {
 		return nil, quoteFailed(quoteStepFill, err)
 	}
+	r.keepQuoteView(cycle)
 	return result, nil
 }
 
@@ -175,9 +176,13 @@ func (r *Runtime) finishQuoteDepth(ctx context.Context, cycle *quoteCycle, wante
 		// Margin refusals no longer fail the round; say so on its summary.
 		attrs = append(attrs, slog.String("reason", reasonQuoteMarginShort))
 	}
+	if r.directMaker() && !cycle.viewCarried {
+		// The round started from an account read, not a carried view.
+		attrs = append(attrs, slog.Bool("account_read", true))
+	}
 	if cycle.reread && r.directMaker() {
-		// A receipt did not show every placement resting unchanged, or the
-		// observation was too old: retirement re-read the account.
+		// A receipt did not show every placement resting unchanged:
+		// retirement re-read the account.
 		attrs = append(attrs, slog.Bool("reread", true))
 	}
 	if err := r.logger.LogAttrs(ctx, slog.LevelInfo, cycle.result.State, attrs...); err != nil {
@@ -196,6 +201,10 @@ func (r *Runtime) retireQuoteDepth(ctx context.Context, cycle *quoteCycle, wante
 		}
 		cycle.snapshot, cycle.admitted, cycle.placed, cycle.viewPlaced = snapshot, nil, nil, cycle.result.Placed
 		cycle.reread = cycle.reread || reread
+		if reread {
+			// The read already shows the cancellations acknowledged so far.
+			cycle.cancelled, cycle.viewCancelled = nil, cycle.result.GetCancelled()
+		}
 		cycle.cancelling = r.pendingQuoteCancellations(snapshot)
 		retained, err := r.retainCycleQuotes(cycle, quoteRetentionSnapshot(snapshot, cycle.cancelling), wanted, 0)
 		if err != nil {
@@ -314,8 +323,12 @@ func depthRetirements(cycle *quoteCycle, wanted map[string]*SubmitRequest, repla
 // ladder is the whole depth and only retiring part of it frees margin. A round
 // that placed some replacements keeps the full floor: the extra depth already
 // lets the usual retirement drain the old ladder.
+//
+// A round on a carried view is never starved: its balance only shrinks
+// between reads, so the refusal leaves no view and the next round reads the
+// real balance before anything is retired for margin.
 func (cycle *quoteCycle) marginStarved() bool {
-	return cycle.marginShort && cycle.result.GetPlaced() == 0
+	return cycle.marginShort && cycle.result.GetPlaced() == 0 && !cycle.viewCarried
 }
 
 // staleFirst orders a full replacement's retirements so that, when only part

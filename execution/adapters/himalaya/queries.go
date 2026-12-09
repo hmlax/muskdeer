@@ -136,6 +136,32 @@ func (c *Client) Read(ctx context.Context, scope Scope) (*gateway.Observation, e
 	}, nil
 }
 
+// ReadQuoteMarket returns the symbol's normalized rules, health and mark price
+// without reading the fund. The direct maker reads these every round while it
+// carries its account view from receipts instead of reading the account. It
+// shares Read's one-second reuse of a healthy answer and refuses what Read
+// refuses: an unhealthy, halted or untranslatable market.
+func (c *Client) ReadQuoteMarket(ctx context.Context, scope Scope) (*commonv1.VenueMarket, error) {
+	if c == nil || c.sdk == nil || ctx == nil || scope.UserID <= 0 || scope.FundID <= 0 || !validSymbol(scope.Symbol) {
+		return nil, ErrInvalidConfig
+	}
+	market, reused := c.cachedMarket(scope.Symbol)
+	if !reused {
+		op, cancel := context.WithTimeout(ctx, c.operationTimeout())
+		defer cancel()
+		requested := c.now()
+		var err error
+		if market, err = c.sdk.Raw().GetMarket(op, &pb.GetMarketRequest{Symbol: scope.Symbol}); err != nil {
+			return nil, err
+		}
+		c.rememberMarket(scope.Symbol, market, requested)
+	}
+	if err := checkNativeMarket(market, scope.Symbol); err != nil {
+		return nil, err
+	}
+	return normalizeMarket(market), nil
+}
+
 // ReadOrders supports controlled cancellation even when mark-price health is invalid.
 func (c *Client) ReadOrders(ctx context.Context, scope Scope) ([]*commonv1.VenueOrder, error) {
 	if c == nil || c.sdk == nil || ctx == nil || scope.UserID <= 0 || scope.FundID <= 0 || !validSymbol(scope.Symbol) {

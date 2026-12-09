@@ -21,28 +21,14 @@ func normalizeSDK(input *SDKSnapshot, scope Scope, grid bool) (*commonv1.VenueSn
 	if err := validateNativeSnapshotMode(input, scope, grid); err != nil {
 		return nil, err
 	}
-	market := input.Market.Market
-	maker, _ := native.Value(market.MakerFeeRate, true, true)
-	taker, _ := native.Value(market.TakerFeeRate, true, true)
-	base, quote := -int32(market.EffectiveBasePrecision), -int32(market.EffectiveQuotePrecision)
+	base := -int32(input.Market.Market.EffectiveBasePrecision)
 	result := &commonv1.VenueSnapshot{
 		Scope: &commonv1.VenueScope{
 			UserId: scope.UserID,
 			FundId: scope.FundID,
 			Symbol: scope.Symbol,
 		},
-		Market: &commonv1.VenueMarket{
-			PriceTick:       decimal.NewFromInt(market.PriceTickTicks).Shift(quote).String(),
-			QuantityStep:    decimal.NewFromInt(market.BaseIncrement).Shift(base).String(),
-			MinimumQuantity: decimal.NewFromInt(market.BaseMinSize).Shift(base).String(),
-			MaximumQuantity: decimal.NewFromInt(market.BaseMaxSize).Shift(base).String(),
-			MinimumNotional: decimal.NewFromInt(market.QuoteMinSize).Shift(-8).String(),
-			MarkPrice:       decimal.NewFromUint64(input.Market.Health.MarkPriceTicks).Shift(quote).String(),
-			MaximumLeverage: uint32(market.MaxLeverage),
-			WorstFeeRate:    decimal.Max(decimal.Zero, maker, taker).String(),
-			BestBid:         decimal.NewFromUint64(input.Market.Health.BestBidTicks).Shift(quote).String(),
-			BestAsk:         decimal.NewFromUint64(input.Market.Health.BestAskTicks).Shift(quote).String(),
-		},
+		Market:       normalizeMarket(input.Market),
 		Available:    input.Account.Available,
 		StartedAtMs:  input.StartedAt.UnixMilli(),
 		ObservedAtMs: input.ReadAt.UnixMilli(),
@@ -66,6 +52,26 @@ func normalizeSDK(input *SDKSnapshot, scope Scope, grid bool) (*commonv1.VenueSn
 		result.Orders = append(result.Orders, order)
 	}
 	return result, nil
+}
+
+// normalizeMarket translates a market already accepted by checkNativeMarket.
+func normalizeMarket(response *pb.GetMarketResponse) *commonv1.VenueMarket {
+	market, health := response.Market, response.Health
+	maker, _ := native.Value(market.MakerFeeRate, true, true)
+	taker, _ := native.Value(market.TakerFeeRate, true, true)
+	base, quote := -int32(market.EffectiveBasePrecision), -int32(market.EffectiveQuotePrecision)
+	return &commonv1.VenueMarket{
+		PriceTick:       decimal.NewFromInt(market.PriceTickTicks).Shift(quote).String(),
+		QuantityStep:    decimal.NewFromInt(market.BaseIncrement).Shift(base).String(),
+		MinimumQuantity: decimal.NewFromInt(market.BaseMinSize).Shift(base).String(),
+		MaximumQuantity: decimal.NewFromInt(market.BaseMaxSize).Shift(base).String(),
+		MinimumNotional: decimal.NewFromInt(market.QuoteMinSize).Shift(-8).String(),
+		MarkPrice:       decimal.NewFromUint64(health.MarkPriceTicks).Shift(quote).String(),
+		MaximumLeverage: uint32(market.MaxLeverage),
+		WorstFeeRate:    decimal.Max(decimal.Zero, maker, taker).String(),
+		BestBid:         decimal.NewFromUint64(health.BestBidTicks).Shift(quote).String(),
+		BestAsk:         decimal.NewFromUint64(health.BestAskTicks).Shift(quote).String(),
+	}
 }
 
 func normalizeOrder(row *pb.OrderRow, scope Scope, base int32) (*commonv1.VenueOrder, error) {
@@ -131,19 +137,31 @@ func validateNativeSnapshot(input *SDKSnapshot, scope Scope) error {
 }
 
 func validateNativeSnapshotMode(input *SDKSnapshot, scope Scope, grid bool) error {
-	if scope.UserID <= 0 || scope.FundID <= 0 || !native.Symbol(scope.Symbol) || input == nil || input.Account == nil || input.Market == nil || input.Market.Market == nil ||
+	if scope.UserID <= 0 || scope.FundID <= 0 || !native.Symbol(scope.Symbol) || input == nil || input.Account == nil ||
 		input.Account.UserId != scope.UserID || input.Account.FundId != scope.FundID ||
-		!validGridAccountMode(input.Account.PositionMode, grid) || input.Account.Status != pb.AccountStatus_ACCOUNT_STATUS_NORMAL ||
-		!input.Market.GetHealth().GetOk() || input.Market.Market.Symbol != scope.Symbol {
+		!validGridAccountMode(input.Account.PositionMode, grid) || input.Account.Status != pb.AccountStatus_ACCOUNT_STATUS_NORMAL {
 		return ErrInvalidSnapshot
 	}
-	market := input.Market.Market
-	if !validNativeMarket(market) || input.Market.Health.MarkPriceTicks == 0 ||
-		input.ReadAt.Before(input.StartedAt) || input.ReadAt.Sub(input.StartedAt) >= native.SnapshotAge {
+	if err := checkNativeMarket(input.Market, scope.Symbol); err != nil {
+		return err
+	}
+	if input.ReadAt.Before(input.StartedAt) || input.ReadAt.Sub(input.StartedAt) >= native.SnapshotAge {
 		return ErrInvalidSnapshot
 	}
-
 	if _, err := native.Value(input.Account.Available, false, true); err != nil {
+		return ErrInvalidSnapshot
+	}
+	return nil
+}
+
+// checkNativeMarket accepts a healthy, trading market for symbol whose rules,
+// mark price and fee rates translate.
+func checkNativeMarket(response *pb.GetMarketResponse, symbol string) error {
+	if response == nil || response.Market == nil || !response.GetHealth().GetOk() || response.Market.Symbol != symbol {
+		return ErrInvalidSnapshot
+	}
+	market := response.Market
+	if !validNativeMarket(market) || response.Health.MarkPriceTicks == 0 {
 		return ErrInvalidSnapshot
 	}
 	for _, rate := range []string{market.MakerFeeRate, market.TakerFeeRate} {

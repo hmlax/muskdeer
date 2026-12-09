@@ -61,7 +61,11 @@ type Runtime struct {
 	quotePlan          atomic.Pointer[quotePlanAuthority]
 	cutover            atomic.Bool
 	lastObservation    atomic.Int64
-	mailbox            *quoteMailbox
+	// quoteView is the direct maker's account view kept by its last round;
+	// quoteViewEpoch counts writes outside its rounds. See quote_view.go.
+	quoteView      atomic.Pointer[quoteView]
+	quoteViewEpoch atomic.Uint64
+	mailbox        *quoteMailbox
 	// refillStats counts same-round refill outcomes for QUOTE_REFILL_STATS;
 	// only the direct maker's single round writer touches it.
 	refillStats *quoteRefillStats
@@ -303,11 +307,7 @@ func (r *Runtime) read(ctx context.Context, profile *commonv1.VenueProfilePolicy
 		return raw, nil, native.ErrInvalid
 	}
 	if r.directMaker() {
-		for seen := r.lastObservation.Load(); snapshot.StartedAtMs > seen; seen = r.lastObservation.Load() {
-			if r.lastObservation.CompareAndSwap(seen, snapshot.StartedAtMs) {
-				break
-			}
-		}
+		r.noteQuoteObservation(snapshot.StartedAtMs)
 	}
 	return raw, snapshot, nil
 }
@@ -367,7 +367,8 @@ func (r *Runtime) reconcile(ctx context.Context, profile *commonv1.VenueProfileP
 	if err != nil {
 		return nil, quoteFailed(quoteStepSource, err)
 	}
-	snapshot, recoveryErr := r.refresh(ctx, profile, lease, book)
+	view, recoveryErr := r.roundSnapshot(ctx, profile, lease, plan, book)
+	snapshot := view.snapshot
 	if recoveryErr != nil && (!errors.Is(recoveryErr, domain.ErrOutcomeUnknown) || snapshot == nil) {
 		return nil, quoteFailed(quoteStepObservation, recoveryErr)
 	}
@@ -412,8 +413,12 @@ func (r *Runtime) reconcile(ctx context.Context, profile *commonv1.VenueProfileP
 		plan:        plan,
 		bridgeSlots: bridgeSlots,
 		lease:       lease,
-		// The direct maker replaces its whole ladder per round.
+		// The direct maker replaces its whole ladder per round and carries
+		// its account view across rounds.
 		fullReplacement: r.directMaker(),
+		viewUntimed:     r.directMaker(),
+		viewCarried:     view.carried,
+		viewEpoch:       view.epoch,
 		authority: LiveAuthority{
 			Strategy:   plan.Strategy,
 			Book:       book,
