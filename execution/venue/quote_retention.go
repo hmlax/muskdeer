@@ -16,7 +16,40 @@ type quoteRetention struct {
 	pending bool
 }
 
+// quoteSizeRefreshesPerSide bounds, per side and round, how many resting
+// direct maker orders are replaced only because the target's size at their
+// price changed. The source's sizes change on nearly every update; replacing
+// each of them moved the whole ladder at once instead of the levels whose
+// price changed.
+const quoteSizeRefreshesPerSide = 2
+
+// retainQuoteOrders keeps the configured rolling fraction, replacing a
+// resting order whose size differs from the target like any obsolete level.
 func retainQuoteOrders(profile *commonv1.VenueProfilePolicy, snapshot *commonv1.VenueSnapshot, wanted map[string]*SubmitRequest, cutover bool, replacement decimal.Decimal) (*quoteRetention, error) {
+	return retainQuotes(profile, snapshot, wanted, cutover, replacement, -1)
+}
+
+// retainMakerQuotes is the direct maker's retention: every moved level is
+// replaced in full, while an order at a price the target still wants stays
+// when only its size differs. At most refreshes of those per side, nearest the
+// best price first, are released to be replaced at the new size. A round
+// chooses its refreshes before placing and passes zero afterwards, so a level
+// that nothing replaced is never released.
+func retainMakerQuotes(profile *commonv1.VenueProfilePolicy, snapshot *commonv1.VenueSnapshot, wanted map[string]*SubmitRequest, refreshes int) (*quoteRetention, error) {
+	return retainQuotes(profile, snapshot, wanted, true, fullReplacementFraction, max(0, refreshes))
+}
+
+// retainCycleQuotes retains for this round's mode: the direct maker with the
+// given size refreshes, any other round with its rolling fraction.
+func (r *Runtime) retainCycleQuotes(cycle *quoteCycle, snapshot *commonv1.VenueSnapshot, wanted map[string]*SubmitRequest, refreshes int) (*quoteRetention, error) {
+	if cycle.fullReplacement && r.directMaker() {
+		return retainMakerQuotes(cycle.profile, snapshot, wanted, refreshes)
+	}
+	return retainQuoteOrders(cycle.profile, snapshot, wanted, true, r.cycleReplacementFraction(cycle))
+}
+
+// retainQuotes treats refreshes < 0 as no size-only limit.
+func retainQuotes(profile *commonv1.VenueProfilePolicy, snapshot *commonv1.VenueSnapshot, wanted map[string]*SubmitRequest, cutover bool, replacement decimal.Decimal, refreshes int) (*quoteRetention, error) {
 	retained := &quoteRetention{
 		orders:  make(map[string]bool),
 		targets: make(map[string]bool),
@@ -40,10 +73,10 @@ func retainQuoteOrders(profile *commonv1.VenueProfilePolicy, snapshot *commonv1.
 			retained.orders[order.OrderId], retained.targets[key] = true, true
 		}
 	}
-	if err := retainBridgeOrders(profile, snapshot, wanted, retained); err != nil {
+	if err := retainBridgeOrders(profile, snapshot, wanted, retained, refreshes >= 0); err != nil {
 		return nil, err
 	}
-	if err := retainRollingOrders(profile, snapshot, wanted, retained, replacement); err != nil {
+	if err := retainRollingOrders(profile, snapshot, wanted, retained, replacement, refreshes); err != nil {
 		return nil, err
 	}
 	occupied := make(map[string]bool)
@@ -69,7 +102,11 @@ func retainQuoteOrders(profile *commonv1.VenueProfilePolicy, snapshot *commonv1.
 
 // Keep one existing, non-crossing quote on a missing side until a replacement
 // exists. Its original reservation remains held throughout cancellation proof.
-func retainBridgeOrders(profile *commonv1.VenueProfilePolicy, snapshot *commonv1.VenueSnapshot, wanted map[string]*SubmitRequest, retained *quoteRetention) error {
+// With sized, a safe own order at a price the target still wants already keeps
+// the side quoted: it stays unless chosen as a size refresh, and the depth
+// floor holds it until its replacement rests. A bridge there would pin the
+// best level and keep it from ever taking the new size.
+func retainBridgeOrders(profile *commonv1.VenueProfilePolicy, snapshot *commonv1.VenueSnapshot, wanted map[string]*SubmitRequest, retained *quoteRetention, sized bool) error {
 	limit, err := native.Value(profile.MaximumOrderNotional, false, false)
 	if err != nil {
 		return err
@@ -85,6 +122,15 @@ func retainBridgeOrders(profile *commonv1.VenueProfilePolicy, snapshot *commonv1
 	for _, order := range snapshot.Orders {
 		if retained.orders[order.OrderId] {
 			fresh[domain.Side(order.Side)] = true
+			continue
+		}
+		if !sized || !native.Active(order.Status) || !strings.HasPrefix(order.ClientId, native.InstanceClientPrefix(profile)) {
+			continue
+		}
+		if key, _, err := orderKey(order); err == nil && wanted[key] != nil {
+			if _, safe := bridgePrice(order, best, limit); safe {
+				fresh[domain.Side(order.Side)] = true
+			}
 		}
 	}
 	bridges := make(map[domain.Side]*commonv1.VenueOrder)

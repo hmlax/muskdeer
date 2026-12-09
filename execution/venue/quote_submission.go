@@ -53,6 +53,15 @@ type quoteCycle struct {
 	placed []quotePlacement
 	// reread records that retirement re-read the account after placing.
 	reread bool
+	// sliceLevels caps, per side, the orders one fill call sends; zero sends
+	// every missing level. The direct maker's round sets it so a moved ladder
+	// slides a few levels at a time instead of doubling and then halving.
+	sliceLevels int
+	// sliceRemaining records that the cap held back targets in the last fill.
+	sliceRemaining bool
+	// viewPlaced is result.Placed when the round's view last absorbed its
+	// placements; placements beyond it still await their receipts.
+	viewPlaced uint32
 }
 
 type quotePlacement struct {

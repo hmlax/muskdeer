@@ -394,7 +394,12 @@ func (r *Runtime) reconcile(ctx context.Context, profile *commonv1.VenueProfileP
 		return nil, quoteFailed(quoteStepTargets, err)
 	}
 	cancelling := r.pendingQuoteCancellations(snapshot)
-	retained, err := retainQuoteOrders(profile, quoteRetentionSnapshot(snapshot, cancelling), wanted, cutover, r.quoteReplacementFraction())
+	// The direct maker chooses this round's size-only refreshes here.
+	refreshes := -1
+	if r.directMaker() {
+		refreshes = quoteSizeRefreshesPerSide
+	}
+	retained, err := retainQuotes(profile, quoteRetentionSnapshot(snapshot, cancelling), wanted, cutover, r.quoteReplacementFraction(), refreshes)
 	if err != nil {
 		return nil, err
 	}

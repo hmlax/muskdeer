@@ -29,7 +29,8 @@ func (r *Runtime) makeQuoteRoom(ctx context.Context, cycle *quoteCycle, wanted m
 		return err
 	}
 	cycle.cancelling = r.pendingQuoteCancellations(snapshot)
-	retained, err := retainQuoteOrders(cycle.profile, quoteRetentionSnapshot(snapshot, cycle.cancelling), wanted, true, r.cycleReplacementFraction(cycle))
+	// Room is made before placing, so the round still chooses its refreshes.
+	retained, err := r.retainCycleQuotes(cycle, quoteRetentionSnapshot(snapshot, cycle.cancelling), wanted, quoteSizeRefreshesPerSide)
 	if err != nil {
 		return err
 	}

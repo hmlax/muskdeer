@@ -32,8 +32,8 @@ func (r *Runtime) retirementSnapshot(ctx context.Context, cycle *quoteCycle) (*c
 	return snapshot, true, err
 }
 
-// placedQuoteSnapshot is the round's own observation plus this round's
-// placements, when every receipt shows its order resting unchanged: open,
+// placedQuoteSnapshot is the round's view plus the placements it has not yet
+// absorbed (a slice's), when every receipt shows its order resting unchanged: open,
 // nothing executed, the request's own client ID and a new order ID. The
 // placements' margin comes off the observed available balance, never below
 // zero; positions and the observation window stay the round's own, so nothing
@@ -41,7 +41,7 @@ func (r *Runtime) retirementSnapshot(ctx context.Context, cycle *quoteCycle) (*c
 // until the next round reads the account.
 func placedQuoteSnapshot(cycle *quoteCycle) (*common.VenueSnapshot, bool) {
 	observed := cycle.snapshot
-	if len(cycle.placed) == 0 || len(cycle.placed) != int(cycle.result.GetPlaced()) || observed.GetMarket() == nil ||
+	if len(cycle.placed) == 0 || len(cycle.placed) != int(cycle.result.GetPlaced()-cycle.viewPlaced) || observed.GetMarket() == nil ||
 		time.Until(time.UnixMilli(observed.GetValidUntilMs())) < receiptViewMinimumValidity {
 		return nil, false
 	}

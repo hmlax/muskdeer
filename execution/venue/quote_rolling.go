@@ -19,7 +19,11 @@ type rollingQuote struct {
 
 // The database policy bounds the fraction of safe obsolete levels retired per side.
 // Unsafe prices, oversized orders and legacy quotes still require cancellation.
-func retainRollingOrders(profile *commonv1.VenueProfilePolicy, snapshot *commonv1.VenueSnapshot, wanted map[string]*SubmitRequest, retained *quoteRetention, replacement decimal.Decimal) error {
+// refreshes >= 0 limits, per side, how many orders at a price the target still
+// wants (a size-only change) may retire; the rest stay. Candidates are ranked
+// moved levels first, then nearest the best price, so the limit releases the
+// nearest size changes.
+func retainRollingOrders(profile *commonv1.VenueProfilePolicy, snapshot *commonv1.VenueSnapshot, wanted map[string]*SubmitRequest, retained *quoteRetention, replacement decimal.Decimal, refreshes int) error {
 	limit, err := native.Value(profile.MaximumOrderNotional, false, false)
 	if err != nil {
 		return err
@@ -67,6 +71,7 @@ func retainRollingOrders(profile *commonv1.VenueProfilePolicy, snapshot *commonv
 		return rollingQuoteLess(candidates[i], candidates[j], wanted)
 	})
 	retiring := make(map[domain.Side]int)
+	resizing := make(map[domain.Side]int)
 	for _, candidate := range candidates {
 		side := domain.Side(candidate.order.Side)
 		batch := max(1, int(decimal.NewFromInt(int64(levels[side])).Mul(replacement).Ceil().IntPart()))
@@ -74,8 +79,12 @@ func retainRollingOrders(profile *commonv1.VenueProfilePolicy, snapshot *commonv
 		// Unsafe and duplicate quotes were excluded and still get cancelled.
 		floor := max(1, levels[side]-batch)
 		allowance := min(batch, max(0, depth[side]-floor))
-		if retiring[side] < allowance {
+		resized := refreshes >= 0 && wanted[candidate.key] != nil
+		if retiring[side] < allowance && (!resized || resizing[side] < refreshes) {
 			retiring[side]++
+			if resized {
+				resizing[side]++
+			}
 			continue
 		}
 		retained.orders[candidate.order.OrderId] = true

@@ -117,6 +117,7 @@ func (r *Runtime) quotePlacementWave() int {
 
 func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) error {
 	cycle.targets = cycle.quoteMakerMaintenanceOrder()
+	sliced := make(map[domain.Side]int)
 	for cursor := 0; cursor < len(cycle.targets); {
 		reserved := len(cycle.admitted)
 		wave := r.quotePlacementWave()
@@ -126,6 +127,11 @@ func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) e
 			cursor++
 			price, _ := native.Value(target.Price, false, false)
 			if cycle.retained.targets[target.Side+"/"+price.String()] {
+				continue
+			}
+			if cycle.sliceLevels > 0 && sliced[domain.Side(target.Side)] >= cycle.sliceLevels {
+				// Nearest levels go first; the rest wait for the next slice.
+				cycle.sliceRemaining, cycle.retained.pending = true, true
 				continue
 			}
 			if !cycle.canPlace(target) {
@@ -176,6 +182,7 @@ func (r *Runtime) fillDirectQuoteDepth(ctx context.Context, cycle *quoteCycle) e
 			// checks and the full aggregate budget include all in-flight siblings.
 			cycle.admitted = append(cycle.admitted, target)
 			requests = append(requests, request)
+			sliced[domain.Side(target.Side)]++
 		}
 		if err := r.sendQuoteWave(ctx, cycle, requests); err != nil {
 			return err

@@ -5,7 +5,6 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
-	"google.golang.org/protobuf/proto"
 
 	commonv1 "github.com/hmlax/muskdeer/deer/pb/common/v1"
 	executionvenuev1 "github.com/hmlax/muskdeer/deer/pb/execution/venue/v1"
@@ -43,17 +42,7 @@ func (r *Runtime) refill(ctx context.Context, cycle *quoteCycle) (string, error)
 	if len(retired) == 0 {
 		return refillNothingRetired, nil
 	}
-	gone := make(map[string]bool, len(retired))
-	for _, order := range retired {
-		gone[order.OrderId] = true
-	}
-	view := proto.CloneOf(cycle.snapshot)
-	view.Orders = view.Orders[:0]
-	for _, order := range cycle.snapshot.Orders {
-		if !gone[order.OrderId] {
-			view.Orders = append(view.Orders, order)
-		}
-	}
+	view := withoutOrders(cycle.snapshot, retired)
 	if r.quotePriceMoved(cycle) {
 		return r.refillFromNewestTarget(ctx, cycle, retired, view)
 	}
@@ -91,7 +80,7 @@ func (r *Runtime) refillAdopted(ctx context.Context, cycle *quoteCycle, retired 
 	if err != nil {
 		return refillNewestTargets, nil
 	}
-	retained, err := retainQuoteOrders(cycle.profile, quoteRetentionSnapshot(view, cycle.cancelling), wanted, true, r.cycleReplacementFraction(cycle))
+	retained, err := r.retainCycleQuotes(cycle, quoteRetentionSnapshot(view, cycle.cancelling), wanted, 0)
 	if err != nil {
 		return refillNewestRetention, nil
 	}
