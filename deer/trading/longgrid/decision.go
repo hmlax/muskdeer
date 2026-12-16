@@ -56,7 +56,7 @@ func Parse(p *common.LongGridParameters) (Rules, error) {
 	stop, e2 := native.Value(p.GetStopLossFraction(), false, false)
 	order, e3 := native.Value(p.GetOrderNotional(), false, false)
 	maximum, e4 := native.Value(p.GetMaximumPositionNotional(), false, false)
-	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || spacing.GreaterThanOrEqual(decimal.NewFromInt(1)) || stop.GreaterThanOrEqual(decimal.NewFromInt(1)) || order.GreaterThan(maximum) || !p.GetOpenOnStart() || !p.GetHaltAfterStopLoss() {
+	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || spacing.GreaterThanOrEqual(decimal.NewFromInt(1)) || stop.GreaterThanOrEqual(decimal.NewFromInt(1)) || order.GreaterThan(maximum) || !p.GetOpenOnStart() {
 		return Rules{}, ErrInvalid
 	}
 	return Rules{

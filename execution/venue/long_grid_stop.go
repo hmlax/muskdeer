@@ -70,8 +70,15 @@ func (r *Runtime) runGridStop(ctx context.Context, state *model.LongGridRuntime,
 		if state.PendingActionId != nil {
 			return &pb.LongGridResult{State: longgrid.Stopping}, nil
 		}
-		if err := r.haltGrid(ctx, state); err != nil {
+		continued, err := r.finishGridStop(ctx, state, r.settings().LongGrid.GetHaltAfterStopLoss())
+		if err != nil {
 			return nil, err
+		}
+		if continued {
+			return &pb.LongGridResult{
+				State:  longgrid.Running,
+				Action: longgrid.StopLoss,
+			}, nil
 		}
 		return &pb.LongGridResult{
 			State:  longgrid.Stopped,
@@ -88,8 +95,14 @@ func (r *Runtime) runGridStop(ctx context.Context, state *model.LongGridRuntime,
 	return r.sendGridAction(ctx, action, client, snapshot.ValidUntilMs)
 }
 
-func (r *Runtime) haltGrid(ctx context.Context, observed *model.LongGridRuntime) error {
-	return gridDB(ctx, r.db).Model(&model.LongGridRuntime{}).Transaction(func(tx *gorm.DB) error {
+// finishGridStop ends a completed stop loss. A halting grid (or one whose
+// switch is already off) stops: the instance is switched off through the
+// audited management path and the cursor halts at the new control version.
+// Otherwise the grid starts a new round exactly as an explicit restart would,
+// with no lots and no first buy yet; the switch and history stay untouched.
+func (r *Runtime) finishGridStop(ctx context.Context, observed *model.LongGridRuntime, halt bool) (bool, error) {
+	continued := false
+	err := gridDB(ctx, r.db).Model(&model.LongGridRuntime{}).Transaction(func(tx *gorm.DB) error {
 		control := &strategy.StrategyInstance{}
 		if err := gridDB(ctx, tx).Model(&strategy.StrategyInstance{}).Where("id = ? AND revision = ?", r.cfg.InstanceID, r.cfg.Revision).Clauses(clause.Locking{Strength: "UPDATE"}).Take(control).Error; err != nil {
 			return err
@@ -100,6 +113,14 @@ func (r *Runtime) haltGrid(ctx context.Context, observed *model.LongGridRuntime)
 		}
 		if state.State != longgrid.Stopping || state.PendingActionId != nil || state.StopActionId != nil || state.NextSequence != observed.NextSequence {
 			return longgrid.ErrInvalid
+		}
+		if !halt && control.DesiredRunning {
+			state.State = longgrid.Running
+			state.Started = false
+			state.NextBuyPrice = "0"
+			state.Lots = &common.LongGridLots{}
+			continued = true
+			return saveGridCursor(ctx, tx, state)
 		}
 		if control.DesiredRunning {
 			stopped, err := instanceconfig.ManageConfigured(ctx, tx, instanceconfig.ManagementWrite{
@@ -120,4 +141,5 @@ func (r *Runtime) haltGrid(ctx context.Context, observed *model.LongGridRuntime)
 		state.HaltedControlVersion = control.RequestedConfigVersion
 		return saveGridCursor(ctx, tx, state)
 	})
+	return continued, err
 }

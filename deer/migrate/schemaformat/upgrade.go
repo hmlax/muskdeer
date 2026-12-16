@@ -138,22 +138,7 @@ func Upgrade(ctx context.Context, db *gorm.DB) error {
 				return err
 			}
 		}
-		if len(rows) < 6 {
-			if err := upgradeLongGrid(ctx, tx); err != nil {
-				return err
-			}
-		}
-		if len(rows) < 7 {
-			if err := upgradeLongGridParameters(ctx, tx); err != nil {
-				return err
-			}
-		}
-		if len(rows) < 8 {
-			if err := upgradeLiveMakerParameters(ctx, tx); err != nil {
-				return err
-			}
-		}
-		return upgradeLiveInstanceParameters(ctx, tx)
+		return upgradeFromLongGrid(ctx, tx, len(rows))
 
 	})
 }
@@ -166,5 +151,26 @@ func schemaDB(ctx context.Context, db *gorm.DB) *gorm.DB {
 }
 
 func supportedUpgradeHistory(rows []*model.SchemaMigration) bool {
-	return matchLiveMakerParameters(rows) || matchLongGridParameters(rows) || matchLongGrid(rows) || matchMatching(rows) || matchReservation(rows) || matchConsole(rows) || matchUnlimited(rows) || len(rows) == 1 && matchBaseline(rows[0])
+	return matchLiveInstanceParameters(rows) || matchLiveMakerParameters(rows) || matchLongGridParameters(rows) || matchLongGrid(rows) || matchMatching(rows) || matchReservation(rows) || matchConsole(rows) || matchUnlimited(rows) || len(rows) == 1 && matchBaseline(rows[0])
+}
+
+// upgradeFromLongGrid applies, in order, every step from 0006 that a ledger
+// of the given length has not applied yet.
+func upgradeFromLongGrid(ctx context.Context, tx *gorm.DB, applied int) error {
+	steps := []func(context.Context, *gorm.DB) error{
+		upgradeLongGrid,
+		upgradeLongGridParameters,
+		upgradeLiveMakerParameters,
+		upgradeLiveInstanceParameters,
+		upgradeLongGridContinue,
+	}
+	for index, step := range steps {
+		if applied >= index+6 {
+			continue
+		}
+		if err := step(ctx, tx); err != nil {
+			return err
+		}
+	}
+	return nil
 }

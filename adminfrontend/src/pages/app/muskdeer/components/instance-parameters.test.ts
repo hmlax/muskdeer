@@ -12,6 +12,12 @@ describe('strategy template parameter selection', () => {
   it('keeps long-only entry/stop values and excludes other algorithms', () => {
     expect(selectedParameters('grid', input, longGridImplementation)).toEqual({ execution: { leverage: 10 }, longGrid: input.longGrid });
   });
+  it('keeps the long grid stop-loss switch as chosen and always opens on start', () => {
+    const continuing = { ...input, longGrid: { ...input.longGrid, openOnStart: false, haltAfterStopLoss: false } };
+    expect(selectedParameters('grid', continuing, longGridImplementation).longGrid).toEqual({ ...input.longGrid, openOnStart: true, haltAfterStopLoss: false });
+    const unset = { ...input, longGrid: { ...input.longGrid, haltAfterStopLoss: undefined } };
+    expect(selectedParameters('grid', unset, longGridImplementation).longGrid?.haltAfterStopLoss).toBe(false);
+  });
   it('switches back to the fixed grid without leaking long-only defaults', () => {
     expect(selectedParameters('grid', input, 'price_grid_v1')).toEqual({ execution: { leverage: 10 }, grid: input.grid });
   });

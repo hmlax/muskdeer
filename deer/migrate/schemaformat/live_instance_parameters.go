@@ -17,7 +17,7 @@ const liveInstanceParametersName = "0009_live_instance_parameters.sql"
 
 // ledgerReadLimit reads one row past the expected ledger so an unknown later
 // migration is reported instead of silently truncated.
-const ledgerReadLimit = 10
+const ledgerReadLimit = 11
 
 func liveInstanceParametersChecksum() string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(liveInstanceParametersDefinition)))

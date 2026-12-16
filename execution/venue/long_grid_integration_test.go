@@ -35,6 +35,7 @@ type longGridTestClient struct {
 	results         map[string]*gateway.GridOrder
 	lostReply       bool
 	hideHistory     bool
+	dropRequest     bool // Lost before the venue: nothing executes, no reply.
 	partialQuantity string
 }
 
@@ -54,6 +55,10 @@ func (c *longGridTestClient) SubmitGrid(_ context.Context, in gateway.GridReques
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.requests = append(c.requests, in)
+	if c.dropRequest {
+		c.dropRequest = false
+		return nil, context.DeadlineExceeded
+	}
 	price := in.Price
 	if in.Market {
 		price = decimal.RequireFromString(c.snapshot.Market.BestBid)
@@ -143,9 +148,20 @@ type longGridFixture struct {
 	client *longGridTestClient
 }
 
-func newLongGridFixture(ctx context.Context, t *testing.T) *longGridFixture {
+func newLongGridFixture(ctx context.Context, t *testing.T, edits ...func(*common.LongGridParameters)) *longGridFixture {
 	t.Helper()
 	setup := newCurrentStateTest(ctx, t)
+	parameters := &common.LongGridParameters{
+		SpacingFraction:         "0.01",
+		StopLossFraction:        "0.005",
+		OrderNotional:           "100",
+		MaximumPositionNotional: "1000",
+		OpenOnStart:             true,
+		HaltAfterStopLoss:       true,
+	}
+	for _, edit := range edits {
+		edit(parameters)
+	}
 	row, err := instanceconfig.ManageConfigured(ctx, setup.db, instanceconfig.ManagementWrite{
 		Operation: instanceconfig.ManagementCreate,
 		Subject:   "long-grid-test",
@@ -160,14 +176,7 @@ func newLongGridFixture(ctx context.Context, t *testing.T) *longGridFixture {
 			Parameters: &common.StrategyInstanceParameters{
 				SchemaVersion: 1,
 				Execution:     proto.CloneOf(setup.instance.Parameters.Execution),
-				LongGrid: &common.LongGridParameters{
-					SpacingFraction:         "0.01",
-					StopLossFraction:        "0.005",
-					OrderNotional:           "100",
-					MaximumPositionNotional: "1000",
-					OpenOnStart:             true,
-					HaltAfterStopLoss:       true,
-				},
+				LongGrid:      parameters,
 			},
 		},
 	})

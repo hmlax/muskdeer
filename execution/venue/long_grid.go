@@ -91,7 +91,7 @@ func (r *Runtime) evaluateLongGrid(ctx context.Context, book *common.VenueBook, 
 		return &pb.LongGridResult{State: longgrid.Stopped}, nil
 	}
 	resolving := state.PendingActionId != nil || state.StopActionId != nil
-	pendingErr := errors.Join(r.resolveGridAction(ctx, state.PendingActionId, client, raw.BasePrecision), r.resolveGridAction(ctx, state.StopActionId, client, raw.BasePrecision))
+	pendingErr := errors.Join(r.resolveGridAction(ctx, state.PendingActionId, client, raw.BasePrecision, snapshot), r.resolveGridAction(ctx, state.StopActionId, client, raw.BasePrecision, snapshot))
 	if resolving {
 		if err := gridDB(ctx, r.db).Model(&model.LongGridRuntime{}).Where("id = ?", state.Id).Take(state).Error; err != nil {
 			return nil, err

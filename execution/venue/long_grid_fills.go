@@ -2,7 +2,10 @@ package venue
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"strconv"
+	"time"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -15,7 +18,14 @@ import (
 	"github.com/hmlax/muskdeer/execution/venue/gateway"
 )
 
-func (r *Runtime) resolveGridAction(ctx context.Context, id *int64, client gateway.LongGridClient, precision int32) error {
+// gridAbandonAfter is how long after its claim an action the venue cannot
+// report stops blocking the grid. Grid orders are IOC limits or market stops,
+// so none can still be working this long after its send deadline.
+const gridAbandonAfter = time.Minute
+
+const gridLogReleased = "LONG_GRID_RELEASED"
+
+func (r *Runtime) resolveGridAction(ctx context.Context, id *int64, client gateway.LongGridClient, precision int32, snapshot *common.VenueSnapshot) error {
 	if id == nil {
 		return nil
 	}
@@ -35,10 +45,102 @@ func (r *Runtime) resolveGridAction(ctx context.Context, id *int64, client gatew
 		}
 	}
 	order, err := client.FindGridOrder(ctx, gridScope(r.cfg.Venue.Profiles[0]), action.ClientId, orderID, precision)
+	if errors.Is(err, domain.ErrOutcomeUnknown) && gridActionLost(&action, snapshot) {
+		return r.releaseGridAction(ctx, &action, snapshot)
+	}
 	if err != nil {
 		return err
 	}
 	return r.applyGridFill(ctx, &action, order)
+}
+
+// gridActionLost holds only when the wait has passed and the venue shows no
+// order with the action's client or order ID.
+func gridActionLost(action *model.LongGridAction, snapshot *common.VenueSnapshot) bool {
+	if snapshot == nil || nowMillis()-action.CreateAt < gridAbandonAfter.Milliseconds() {
+		return false
+	}
+	for _, order := range snapshot.GetOrders() {
+		if order.ClientId == action.ClientId || action.OrderId != "" && order.OrderId == action.OrderId {
+			return false
+		}
+	}
+	return true
+}
+
+// releaseGridAction stops waiting for an action the venue cannot report. The
+// action keeps its identity and recorded outcome; nothing is marked filled and
+// nothing is resent. A stop pointer is cleared so the stop path decides again
+// from the observed position (flat ends the round; a remaining long gets a new
+// reduce-only stop). An opening or profit action carries on from the observed
+// position: when it differs from the recorded lots, the lots become that one
+// position at the venue average entry.
+func (r *Runtime) releaseGridAction(ctx context.Context, action *model.LongGridAction, snapshot *common.VenueSnapshot) error {
+	quantity, entry, _, err := longgrid.Position(snapshot)
+	if err != nil {
+		return err
+	}
+	spacing, err := native.Value(r.settings().LongGrid.GetSpacingFraction(), false, false)
+	if err != nil {
+		return err
+	}
+	released := false
+	err = gridDB(ctx, r.db).Model(&model.LongGridRuntime{}).Transaction(func(tx *gorm.DB) error {
+		state, err := lockGridCursor(ctx, tx, r.cfg.InstanceID)
+		if err != nil {
+			return err
+		}
+		stop := action.Kind == longgrid.StopLoss
+		pointer := state.PendingActionId
+		if stop {
+			pointer = state.StopActionId
+		}
+		if pointer == nil || *pointer != action.Id {
+			return nil
+		}
+		if stop {
+			state.StopActionId = nil
+		} else {
+			state.PendingActionId = nil
+			if err := adoptGridPosition(state, action, quantity, entry, spacing); err != nil {
+				return err
+			}
+		}
+		released = true
+		return saveGridCursor(ctx, tx, state)
+	})
+	if err != nil || !released {
+		return err
+	}
+	return r.logger.LogAttrs(ctx, slog.LevelWarn, gridLogReleased, slog.String("symbol", r.cfg.Venue.Profiles[0].Symbol), slog.String("action", action.Kind), slog.String("state", action.State))
+}
+
+func adoptGridPosition(state *model.LongGridRuntime, action *model.LongGridAction, quantity, entry, spacing decimal.Decimal) error {
+	held, err := longgrid.LotQuantity(state.Lots)
+	if err != nil {
+		return err
+	}
+	if held.Equal(quantity) {
+		return nil
+	}
+	if quantity.IsZero() {
+		// Nothing held: the next opening tick starts a new round.
+		state.Lots = &common.LongGridLots{}
+		state.Started = false
+		state.NextBuyPrice = "0"
+		return nil
+	}
+	if !entry.IsPositive() {
+		return longgrid.ErrInvalid
+	}
+	state.Lots = &common.LongGridLots{Items: []*common.LongGridLot{{
+		Sequence:   action.Sequence,
+		EntryPrice: entry.String(),
+		Quantity:   quantity.String(),
+	}}}
+	state.Started = true
+	state.NextBuyPrice = entry.Mul(decimal.NewFromInt(1).Sub(spacing)).String()
+	return nil
 }
 
 func (r *Runtime) applyGridFill(ctx context.Context, action *model.LongGridAction, order *gateway.GridOrder) error {

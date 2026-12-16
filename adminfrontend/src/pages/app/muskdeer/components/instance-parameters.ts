@@ -26,7 +26,8 @@ export function selectedParameters(kind: string, parameters: MuskdeerInstancePar
   const execution = parameters.execution;
   if (kind === 'market_maker') return { execution, marketMaker: parameters.marketMaker };
   if (kind === 'grid' && implementation === longGridImplementation) {
-    return { execution, longGrid: { ...parameters.longGrid, openOnStart: true, haltAfterStopLoss: true } };
+    // Every long grid opens on start; stopping after a stop loss is the merchant's choice.
+    return { execution, longGrid: { ...parameters.longGrid, openOnStart: true, haltAfterStopLoss: !!parameters.longGrid?.haltAfterStopLoss } };
   }
   if (kind === 'grid') return { execution, grid: parameters.grid };
   if (kind === 'wash_trade') return { execution, washTrade: { ...parameters.washTrade, developmentOnly: true } };

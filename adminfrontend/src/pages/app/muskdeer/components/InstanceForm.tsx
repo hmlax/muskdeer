@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Alert, App, Divider } from 'antd';
-import { DrawerForm, ProFormDependency, ProFormDigit, ProFormSelect, ProFormText } from '@ant-design/pro-components';
+import { DrawerForm, ProFormDependency, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText } from '@ant-design/pro-components';
 import type { ProFormInstance } from '@ant-design/pro-components';
 import type { Rule } from 'antd/es/form';
 import { useTranslation } from 'react-i18next';
@@ -92,6 +92,7 @@ export default function InstanceForm({ current, onClose, onSaved }: Props) {
         <Alert type="info" title={t('longGridNotice')} />
         {decimal('longGrid', 'spacingFraction')}{decimal('longGrid', 'stopLossFraction')}
         {decimal('longGrid', 'orderNotional')}{decimal('longGrid', 'maximumPositionNotional')}
+        <ProFormSwitch name={['parameters', 'longGrid', 'haltAfterStopLoss']} label={t('haltAfterStopLoss')} tooltip={t('haltAfterStopLossHint')} />
       </> : kind === 'grid' ? <>
         {['lowerPrice', 'upperPrice', 'totalBudget', 'perOrderNotional', 'inventoryLimit'].map((name) => decimal('grid', name))}
         {integer('grid', 'gridCount', 2)}{integer('grid', 'maxMarketAgeMs', 1)}

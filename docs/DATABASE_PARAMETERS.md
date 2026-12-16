@@ -6,6 +6,11 @@
 
 2026-11-23：账户三项实时参数为本文件启动快照规则的明确例外。总名义额度、单笔名义额度、杠杆由TradingAccountPolicy当前行权威提供，后台保存后用于所有关联实例的后续报价/委托；实例execution.leverage仅保留参数保存时快照，后台另示当前账户杠杆。账户身份/品种/来源/交易精度不在此编辑范围；其他算法参数仍显式重启加载。修改总额度不能低于新鲜撮合观察的敞口，有持仓或挂单时不能改杠杆；已有订单/持仓不被保存操作直接修改。
 
+## 长网格止损后继续（2026-12-16）
+
+- 迁移0010（`deer/migrate/schemaformat/0010_long_grid_continue.sql`）只重建`strategy_instances`的`current_instance_parameters`约束，不改写任何行：长网格`halt_after_stop_loss`由“必须为true”放宽为“缺省或为JSON布尔值”（false按存储约定省略该键），`open_on_start`仍须为true，其余参数规则不变。
+- 四核心启动检查10条账本，部署须停止四核心、经`instanceupgrade`升级后配套更新四核心镜像。行为见[长网格](LONG_GRID.md#止损后继续与回执丢失恢复2026-12-16)。
+
 ## 运行中修改全部运行参数（2026-12-07）
 
 - 范围：执行时序`poll_interval_ms`、`operation_timeout_ms`、`lease_ttl_ms`；market_maker四项铺单参数；固定网格全部参数；长网格全部参数（间距、止损、单笔名义、持仓名义上限、启动开仓、止损后停止）；WashTrade数量上限`quantity`、数量倍数`quantity_fraction`、间隔`interval_ms`。只有这些值变化时不递增修订（运行或停止均如此），控制版本CAS加一并追加完整参数历史，无需重启核心服务。

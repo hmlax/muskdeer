@@ -138,3 +138,18 @@ func TestFreshSelectedBidStopsBeforeAddEvenIfVenueMarkHasNotMoved(t *testing.T) 
 		t.Fatalf("fresh selected source was ignored: %+v, %v", decision, err)
 	}
 }
+
+func TestParseAllowsContinuingAfterStopLossButStillOpensOnStart(t *testing.T) {
+	p := &common.LongGridParameters{SpacingFraction: "0.01", StopLossFraction: "0.005", OrderNotional: "100", MaximumPositionNotional: "100", OpenOnStart: true, HaltAfterStopLoss: true}
+	if _, err := Parse(p); err != nil {
+		t.Fatalf("halting grid: %v", err)
+	}
+	p.HaltAfterStopLoss = false
+	if _, err := Parse(p); err != nil {
+		t.Fatalf("continuing grid: %v", err)
+	}
+	p.OpenOnStart = false
+	if _, err := Parse(p); err == nil {
+		t.Fatal("a grid that does not open on start was accepted")
+	}
+}
