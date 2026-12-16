@@ -22,7 +22,6 @@ import (
 	"github.com/hmlax/muskdeer/deer/postgres"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
 	"github.com/hmlax/muskdeer/deer/trading/native"
-	"github.com/hmlax/muskdeer/deer/trading/runtimeconfig"
 	himalaya "github.com/hmlax/muskdeer/execution/adapters/himalaya"
 	venueexecution "github.com/hmlax/muskdeer/execution/venue"
 )
@@ -38,6 +37,7 @@ const (
 	maximumManifestBytes    = 64 * 1024
 	maximumResets           = 8
 	venuePause              = 2 * time.Second
+	venueTimeout            = 5 * time.Second
 )
 
 // stageError names the step that failed; raw error text is never printed
@@ -169,17 +169,16 @@ func run(ctx context.Context, path string, apply bool) (result error) {
 	if err := venuemigrate.Check(ctx, db.GORM()); err != nil {
 		return at("venue_schema", err)
 	}
-	cfg, err = runtimeconfig.LoadDatabasePolicy(ctx, db.GORM(), cfg)
-	if err != nil {
-		return at("policy", err)
-	}
-	if cfg.Business.ExecutionVenue != native.Venue {
+	// Like the running execution service, a configured venue connection takes
+	// its business settings from the service configuration, not the legacy
+	// shared startup policy (per-instance timings may now differ).
+	if cfg.GetVenueConnection() == nil || cfg.GetBusiness().GetExecutionVenue() != native.Venue {
 		return at("policy", native.ErrInvalid)
 	}
 	client, err := himalaya.NewClient(ctx, venueexecution.Config{
 		Target:  cfg.GetVenueConnection().GetTarget(),
 		Token:   os.Getenv(cfg.GetVenueConnection().GetTokenEnv()),
-		Timeout: cfg.Business.OperationTimeout.AsDuration(),
+		Timeout: venueTimeout,
 	}, nil)
 	if err != nil {
 		return at("venue_connect", err)
