@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
 	"syscall"
@@ -19,6 +20,7 @@ import (
 	"github.com/hmlax/muskdeer/deer/migrate"
 	venuemigrate "github.com/hmlax/muskdeer/deer/migrate/venue"
 	"github.com/hmlax/muskdeer/deer/postgres"
+	"github.com/hmlax/muskdeer/deer/trading/domain"
 	"github.com/hmlax/muskdeer/deer/trading/native"
 	"github.com/hmlax/muskdeer/deer/trading/runtimeconfig"
 	himalaya "github.com/hmlax/muskdeer/execution/adapters/himalaya"
@@ -37,6 +39,47 @@ const (
 	maximumResets           = 8
 	venuePause              = 2 * time.Second
 )
+
+// stageError names the step that failed; raw error text is never printed
+// because dependency errors can carry addresses or configuration.
+type stageError struct {
+	stage string
+	err   error
+}
+
+func (e *stageError) Error() string { return e.stage + ": " + e.err.Error() }
+func (e *stageError) Unwrap() error { return e.err }
+
+func at(stage string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &stageError{stage: stage, err: err}
+}
+
+// errorClass reports only fixed sentinel names.
+func errorClass(err error) string {
+	for _, known := range []struct {
+		name string
+		err  error
+	}{
+		{"legacy_grid_mismatch", venueexecution.ErrLegacyGridMismatch},
+		{"legacy_grid_venue", venueexecution.ErrLegacyGridVenue},
+		{"invalid_config", venueexecution.ErrInvalidConfig},
+		{"invalid_snapshot", venueexecution.ErrInvalidSnapshot},
+		{"outcome_unknown", domain.ErrOutcomeUnknown},
+		{"invalid", native.ErrInvalid},
+		{"deadline", context.DeadlineExceeded},
+		{"canceled", context.Canceled},
+		{"not_found", fs.ErrNotExist},
+		{"permission", fs.ErrPermission},
+	} {
+		if errors.Is(err, known.err) {
+			return known.name
+		}
+	}
+	return "other"
+}
 
 type manifest struct {
 	Resets []venueexecution.LegacyGridReset `json:"resets"`
@@ -64,7 +107,12 @@ func command() int {
 		if errors.Is(err, venueexecution.ErrLegacyGridVenue) {
 			reason = reasonVenue
 		}
-		fmt.Fprintln(os.Stderr, messageResetFailed+reason)
+		stage := "unknown"
+		var failed *stageError
+		if errors.As(err, &failed) {
+			stage = failed.stage
+		}
+		fmt.Fprintln(os.Stderr, messageResetFailed+reason+" stage="+stage+" class="+errorClass(err)+" upstream_code="+native.UpstreamCodes(err))
 		return 1
 	}
 	return 0
@@ -104,29 +152,29 @@ func load(path string) (*manifest, error) {
 func run(ctx context.Context, path string, apply bool) (result error) {
 	approved, err := load(path)
 	if err != nil {
-		return err
+		return at("manifest", err)
 	}
 	cfg, err := deer.LoadNacosConfig(ctx, "execution")
 	if err != nil || cfg.GetName() != "execution" {
-		return errors.Join(native.ErrInvalid, err)
+		return at("config", errors.Join(native.ErrInvalid, err))
 	}
 	db, err := postgres.New(ctx, cfg.Postgres, "legacy-grid-reset")
 	if err != nil {
-		return err
+		return at("database", err)
 	}
 	defer func() { result = errors.Join(result, db.Close()) }()
 	if err := migrate.CheckCurrent(ctx, db.GORM()); err != nil {
-		return err
+		return at("schema", err)
 	}
 	if err := venuemigrate.Check(ctx, db.GORM()); err != nil {
-		return err
+		return at("venue_schema", err)
 	}
 	cfg, err = runtimeconfig.LoadDatabasePolicy(ctx, db.GORM(), cfg)
 	if err != nil {
-		return err
+		return at("policy", err)
 	}
 	if cfg.Business.ExecutionVenue != native.Venue {
-		return native.ErrInvalid
+		return at("policy", native.ErrInvalid)
 	}
 	client, err := himalaya.NewClient(ctx, venueexecution.Config{
 		Target:  cfg.GetVenueConnection().GetTarget(),
@@ -134,7 +182,7 @@ func run(ctx context.Context, path string, apply bool) (result error) {
 		Timeout: cfg.Business.OperationTimeout.AsDuration(),
 	}, nil)
 	if err != nil {
-		return err
+		return at("venue_connect", err)
 	}
 	defer func() { result = errors.Join(result, client.Close(context.WithoutCancel(ctx))) }()
 	// Every approval is checked against the stored grid and the venue before
@@ -142,10 +190,10 @@ func run(ctx context.Context, path string, apply bool) (result error) {
 	for _, reset := range approved.Resets {
 		preview, err := venueexecution.ResetLegacyGrid(ctx, db.GORM(), reset, false)
 		if err != nil {
-			return err
+			return at("grid_check", err)
 		}
 		if err := venueexecution.VerifyLegacyGridVenue(ctx, client, reset, venuePause); err != nil {
-			return err
+			return at("venue_check", err)
 		}
 		fmt.Printf(messagePreview, reset.InstanceID, reset.InstanceKey, preview.DesiredRunning, preview.ControlVersion)
 	}
@@ -155,7 +203,7 @@ func run(ctx context.Context, path string, apply bool) (result error) {
 	for _, reset := range approved.Resets {
 		applied, err := venueexecution.ResetLegacyGrid(ctx, db.GORM(), reset, true)
 		if err != nil {
-			return err
+			return at("apply", err)
 		}
 		fmt.Printf(messageResult, reset.InstanceID, reset.InstanceKey, applied.DesiredRunning, applied.ControlVersion, applied.Applied)
 	}

@@ -1,10 +1,13 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	venueexecution "github.com/hmlax/muskdeer/execution/venue"
 )
 
 const approval = `{"request_id":"legacy-grid-reset-test-0001","instance_id":40,"instance_key":"grid-long-ethusdt-20001","revision":1,"control_version":12,` +
@@ -48,5 +51,19 @@ func TestLoadRejectsAmbiguousApprovals(t *testing.T) {
 				t.Fatal("ambiguous approval accepted")
 			}
 		})
+	}
+}
+
+func TestFailureNamesStageAndClassWithoutErrorText(t *testing.T) {
+	err := at("venue_check", errors.Join(venueexecution.ErrLegacyGridVenue, errors.New("secret-host:1234")))
+	var failed *stageError
+	if !errors.As(err, &failed) || failed.stage != "venue_check" || errorClass(err) != "legacy_grid_venue" {
+		t.Fatalf("stage/class = %v %q", failed, errorClass(err))
+	}
+	if _, err := load(filepath.Join(t.TempDir(), "missing.json")); errorClass(at("manifest", err)) != "not_found" {
+		t.Fatalf("missing manifest class = %q", errorClass(err))
+	}
+	if errorClass(errors.New("secret-host:1234")) != "other" || at("x", nil) != nil {
+		t.Fatal("unknown errors must not leak text")
 	}
 }
