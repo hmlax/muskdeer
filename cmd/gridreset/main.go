@@ -169,10 +169,10 @@ func run(ctx context.Context, path string, apply bool) (result error) {
 	if err := venuemigrate.Check(ctx, db.GORM()); err != nil {
 		return at("venue_schema", err)
 	}
-	// Like the running execution service, a configured venue connection takes
-	// its business settings from the service configuration, not the legacy
-	// shared startup policy (per-instance timings may now differ).
-	if cfg.GetVenueConnection() == nil || cfg.GetBusiness().GetExecutionVenue() != native.Venue {
+	// Like the running execution service (NewInstances), only a configured
+	// venue connection is required; the legacy shared startup policy is not
+	// read because per-instance timings may now differ.
+	if cfg.GetVenueConnection() == nil {
 		return at("policy", native.ErrInvalid)
 	}
 	client, err := himalaya.NewClient(ctx, venueexecution.Config{
