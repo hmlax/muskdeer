@@ -82,8 +82,11 @@ func TestLongGridAppliesARunningEditToTheNextActionOnly(t *testing.T) {
 	}
 	fixture.client.setPrice("102", "102.1", "102")
 	evaluate()
-	if fixture.client.count() != 2 || !fixture.client.requests[1].ReduceOnly || fixture.client.requests[1].Quantity.String() != "1" {
+	if fixture.client.count() != 3 || !fixture.client.requests[1].ReduceOnly || fixture.client.requests[1].Quantity.String() != "1" {
 		t.Fatal("the live two percent spacing did not take profit")
+	}
+	if fixture.client.requests[2].ReduceOnly || fixture.client.requests[2].Price.String() != "102.1" {
+		t.Fatal("selling the last lot did not start a new round")
 	}
 	if fixture.cfg.LongGrid.SpacingFraction != "0.01" {
 		t.Fatal("startup settings modified")

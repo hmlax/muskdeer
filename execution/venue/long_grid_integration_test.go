@@ -274,7 +274,7 @@ func (f *longGridFixture) book() *common.VenueBook {
 		Asks:         []*common.VenueLevel{{Price: f.client.snapshot.Market.BestAsk}},
 	}
 }
-func TestLongGridExecutesFirstBuyProfitBuybackAndIndependentFullStop(t *testing.T) {
+func TestLongGridExecutesFirstBuyProfitNewRoundAndIndependentFullStop(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	fixture := newLongGridFixture(ctx, t)
@@ -296,24 +296,18 @@ func TestLongGridExecutesFirstBuyProfitBuybackAndIndependentFullStop(t *testing.
 	}
 	fixture.client.setPrice("101", "101.1", "101")
 	evaluate(true)
-	evaluate(true)
 	if fixture.client.count() != 2 || !fixture.client.requests[1].ReduceOnly || fixture.client.requests[1].Quantity.String() != "1" {
 		t.Fatal("profit did not close corresponding lot")
 	}
 	evaluate(true)
-	if fixture.client.count() != 2 {
-		t.Fatal("flat grid immediately reopened above buyback")
-	}
-	fixture.client.setPrice("99.9", "100", "100")
 	evaluate(true)
-	evaluate(true)
-	if fixture.client.count() != 3 {
-		t.Fatal("one percent buyback missing")
+	if fixture.client.count() != 3 || fixture.client.requests[2].ReduceOnly || fixture.client.requests[2].Price.String() != "101.1" || fixture.client.requests[2].Quantity.String() != "0.989" {
+		t.Fatal("flat grid did not start a new round at the current ask")
 	}
-	fixture.client.setPrice("99.5", "99.6", "99.5")
+	fixture.client.setPrice("100.5", "100.6", "100.5")
 	evaluate(false)
 	evaluate(false)
-	if fixture.client.count() != 4 || !fixture.client.requests[3].ReduceOnly || !fixture.client.requests[3].Market || fixture.client.requests[3].Quantity.String() != "1" {
+	if fixture.client.count() != 4 || !fixture.client.requests[3].ReduceOnly || !fixture.client.requests[3].Market || fixture.client.requests[3].Quantity.String() != "0.989" {
 		t.Fatal("stop failed to reduce full position")
 	}
 	var state execution.LongGridRuntime

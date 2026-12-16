@@ -233,9 +233,13 @@ func TestLongGridLostBuyCarriesOnFromTheActualPosition(t *testing.T) {
 	// The adopted lot is managed normally: one percent up takes the profit.
 	fixture.client.hideHistory = false
 	fixture.client.setPrice("101", "101.1", "101")
-	fixture.evaluate(ctx, t, runtime, true, 2)
+	fixture.evaluate(ctx, t, runtime, true, 1)
 	if fixture.client.count() != 2 || !fixture.client.requests[1].ReduceOnly || fixture.client.requests[1].Quantity.String() != "1" {
 		t.Fatal("adopted lot not taken profit")
+	}
+	fixture.evaluate(ctx, t, runtime, true, 1)
+	if fixture.client.count() != 3 || fixture.client.requests[2].ReduceOnly || fixture.client.requests[2].Side != "BUY" {
+		t.Fatal("selling the adopted lot did not start a new round")
 	}
 }
 

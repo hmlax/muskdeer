@@ -244,5 +244,11 @@ func gridApplyLots(state *model.LongGridRuntime, action *model.LongGridAction, f
 		return longgrid.ErrInvalid
 	}
 	state.Lots.Items = lots
+	if len(lots) == 0 {
+		// The last lot is sold: the next opening tick buys a new first lot at
+		// the current ask instead of waiting for the sold lot's entry price.
+		state.Started = false
+		state.NextBuyPrice = "0"
+	}
 	return nil
 }
