@@ -10,6 +10,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	common "github.com/hmlax/muskdeer/deer/pb/common/v1"
+	execution "github.com/hmlax/muskdeer/deer/pb/execution/model/v1"
 	"github.com/hmlax/muskdeer/deer/trading/domain"
 	"github.com/hmlax/muskdeer/deer/trading/longgrid"
 )
@@ -42,8 +43,8 @@ func TestLongGridStartsNewRoundRightAfterTheLastLotTakesProfit(t *testing.T) {
 		t.Fatalf("new round request = %+v", buy)
 	}
 	state := fixture.cursor(ctx, t)
-	if state.PendingActionId == nil {
-		t.Fatal("new first lot not pending")
+	if state.PendingActionId == nil || state.Started || !samePrice(t, state.NextBuyPrice, "0") || len(state.GetLots().GetItems()) != 0 {
+		t.Fatalf("sold-out cursor still waits for the buyback: %v", state)
 	}
 	if kind := fixture.action(ctx, t, *state.PendingActionId).Kind; kind != longgrid.InitialBuy {
 		t.Fatalf("new round opened with %s", kind)
@@ -104,5 +105,34 @@ func TestLongGridPartlyFilledProfitKeepsTheRestOfTheLot(t *testing.T) {
 	fixture.evaluate(ctx, t, runtime, true, 1)
 	if fixture.client.count() != 4 || fixture.client.requests[3].ReduceOnly || fixture.client.requests[3].Side != domain.SideBuy {
 		t.Fatal("final sale did not start a new round")
+	}
+}
+
+// Cursors emptied by a sale under the earlier rule kept started=true and the
+// sold lot's entry as the next buy price; they open a new round at once too.
+func TestLongGridEmptyCursorLeftWaitingForTheBuybackOpensAtOnce(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	fixture := newLongGridFixture(ctx, t)
+	runtime := fixture.runtime()
+	fixture.evaluate(ctx, t, runtime, false, 1)
+	if err := fixture.setup.db.WithContext(ctx).Model(&execution.LongGridRuntime{}).Where("instance_id = ?", fixture.row.Id).Updates(map[string]any{"started": true, "next_buy_price": "99"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if state := fixture.cursor(ctx, t); !state.Started || len(state.GetLots().GetItems()) != 0 || fixture.client.count() != 0 {
+		t.Fatalf("waiting cursor not set up: %v", state)
+	}
+	fixture.evaluate(ctx, t, runtime, true, 1)
+	if fixture.client.count() != 1 || fixture.client.requests[0].ReduceOnly || !sameDecimal(t, fixture.client.requests[0].Price, "100") {
+		t.Fatalf("empty waiting grid did not open at the ask: %d requests", fixture.client.count())
+	}
+	state := fixture.cursor(ctx, t)
+	if state.PendingActionId == nil || fixture.action(ctx, t, *state.PendingActionId).Kind != longgrid.InitialBuy {
+		t.Fatalf("empty waiting grid opened with the wrong action: %v", state)
+	}
+	fixture.evaluate(ctx, t, runtime, true, 1)
+	state = fixture.cursor(ctx, t)
+	if lots := state.GetLots().GetItems(); !state.Started || len(lots) != 1 || !samePrice(t, lots[0].EntryPrice, "100") || !samePrice(t, state.NextBuyPrice, "99") || fixture.client.count() != 1 {
+		t.Fatalf("cursor after new round = %v", state)
 	}
 }

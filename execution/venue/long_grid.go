@@ -128,7 +128,11 @@ func (r *Runtime) evaluateLongGrid(ctx context.Context, book *common.VenueBook, 
 	if err != nil {
 		return nil, err
 	}
-	decision, err := longgrid.Decide(rules, state.Lots, next, state.Started, snapshot, book.Bids[0].Price, book.Asks[0].Price, true, false)
+	// An empty grid has no lot to buy back against: it opens a new round at
+	// the ask. Cursors emptied by a sale before this rule still kept started
+	// and the sold lot's entry as the next buy price.
+	started := state.Started && len(state.GetLots().GetItems()) > 0
+	decision, err := longgrid.Decide(rules, state.Lots, next, started, snapshot, book.Bids[0].Price, book.Asks[0].Price, true, false)
 	if err != nil {
 		return nil, err
 	}
