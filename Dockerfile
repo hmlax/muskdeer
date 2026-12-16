@@ -22,11 +22,11 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     for name in market strategy execution portfolio cron; do \
       go build -mod=readonly -trimpath -ldflags="-X main.Name=$name -X main.Version=$VERSION -X main.Build=$BUILD" -o /out/$name ./$name/cmd || exit $?; \
     done && \
-    for name in migrate coreinit policyinit readycheck venueinit venuebaseline instancemigrate instanceupgrade; do \
+    for name in migrate coreinit policyinit readycheck venueinit venuebaseline gridreset instancemigrate instanceupgrade; do \
       go build -mod=readonly -trimpath -ldflags="-X main.Name=$name -X main.Version=$VERSION -X main.Build=$BUILD" -o /out/$name ./cmd/$name || exit $?; \
     done
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    go list -deps -f '{{with .Module}}{{.Dir}}{{end}}' ./market/cmd ./strategy/cmd ./execution/cmd ./portfolio/cmd ./cron/cmd ./cmd/migrate ./cmd/coreinit ./cmd/policyinit ./cmd/readycheck ./cmd/venuebaseline ./cmd/instancemigrate ./cmd/instanceupgrade > /tmp/module-dirs && \
+    go list -deps -f '{{with .Module}}{{.Dir}}{{end}}' ./market/cmd ./strategy/cmd ./execution/cmd ./portfolio/cmd ./cron/cmd ./cmd/migrate ./cmd/coreinit ./cmd/policyinit ./cmd/readycheck ./cmd/venuebaseline ./cmd/gridreset ./cmd/instancemigrate ./cmd/instanceupgrade > /tmp/module-dirs && \
     mkdir -p /out/licenses/go /out/licenses/lumberjack && \
     cp /usr/local/go/LICENSE /out/licenses/go/LICENSE && \
     cp deer/third_party/lumberjack/LICENSE /out/licenses/lumberjack/LICENSE && \
@@ -48,6 +48,7 @@ COPY --from=build /out/policyinit /policyinit
 COPY --from=build /out/readycheck /readycheck
 COPY --from=build /out/venueinit /venueinit
 COPY --from=build /out/venuebaseline /venuebaseline
+COPY --from=build /out/gridreset /gridreset
 COPY --from=build /out/instancemigrate /instancemigrate
 COPY --from=build /out/instanceupgrade /instanceupgrade
 USER 65532:65532

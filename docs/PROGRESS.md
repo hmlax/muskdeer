@@ -1,5 +1,12 @@
 # 当前进度
 
+## 2026-12-16 卡死长网格一次性解除：源码验证
+
+- 用户要求清理dw的BTC/ETH只做多网格：两者自11-10起STOPPING，止损回执丢失（UNKNOWN、无订单ID），数据从源环境复制，dw撮合查不到该单；dw两账户实测零持仓、零挂单。
+- 新增`ResetLegacyGrid`/`VerifyLegacyGridVenue`与维护命令`gridreset`（加入Makefile与execution镜像），按清单逐项CAS、锁序同haltGrid、写入前两次读撮合；经正式管理路径停止并追加历史，游标置STOPPED清空批次，原止损保持UNKNOWN。见LONG_GRID.md。
+- 先写测试：集成4项（解除并保留审计、重复执行拒绝、显式启动后开新首笔；17种清单不符及运行中/另有未结动作均拒绝且不写；持仓/挂单/撮合查得该单均拒绝；运行中网格循环并发下不交易），清单解析单元2项；去掉唯一未结动作与批次核对的反向核对使测试失败。venue长网格与新测试race通过（本机infra-postgres临时隔离库，仅借用PostgreSQL），contract-check与lint通过。
+- 原未提交修改保留；本步未在dw执行。
+
 ## 2026-12-16 dw 铺单链路第七次采样（跨轮沿用账户视图之后）
 
 - execution 换版约7天后（未重启）只读采样 BTC/ETH/SOL/HYPE 5分钟（05:45:02–05:50:06 UTC），容器稳定，不改参数或交易行为；结果并入 QUOTE_LATENCY_SAMPLES.md 为 S7，采样后删除 dw 上的诊断探针二进制。
