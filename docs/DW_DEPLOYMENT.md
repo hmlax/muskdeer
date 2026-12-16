@@ -12,6 +12,18 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-16 长网格止损后继续与迁移0010
+
+按用户确认（在dw业务库执行迁移并重启四核心）停止四核心、执行迁移0010并配套更新四核心与商户前端；operator、admin、平台前端及基础设施不变，bd未升级。源码提交9a5e79fa5e2b4083665a44292dea8ec25dd7056d，主目录脏源码摘要`df88f64f942741ceaeebc2fc5f7a709415061e9ea2ec439db5c876df4df6b537`（保留用户未提交修改，且这些文件与12-07构建时逐个摘要相同），镜像标签`grid-continue-20261216-9a5e79fa5e2b-wip-df88f64f9427`。market/strategy/portfolio此前为12-07版本，自那以来对它们只多了已在execution运行的SDK批量撤单同步（cc28c09）；execution此前为12-09版本。
+
+- 发布前：业务库完整备份239794111字节（141项目录可读）；只读快照为9条账本、无有效执行租约、197个实例运行；两网格停止、游标STOPPED、无批次和在途动作。
+- 五个镜像打成一个归档（281392988字节）传输，SHA256一致；Compose只改13行（四核心image/VERSION/BUILD、merchant-ui image）。
+- 切换（UTC）：08:11:59停止四核心（4秒）；08:12:04以新execution镜像一次性容器运行`instanceupgrade`，升级并校验成功；新四核心08:12:21全部healthy，交易中断约22秒。08:12:24 merchant-ui更新，HTTP 200，前端包含“止损后停止”开关及新提示。
+- 发布后：新增第10条账本`0010_long_grid_continue.sql`（校验和`8d3fc325…`与本地一致），前9条不变；只有`current_instance_parameters`约束定义变化，触发器函数不变；实例、参数历史（981条）、账户政策、品种、模板、网格游标与动作（16条）摘要与发布前完全一致，197个实例仍运行。四核心重启0次。
+- 运行观察（08:12–08:14）：铺单`QUOTE_SEND_STATS`与WashTrade`WASH_SOURCE_STATS`正常输出；market源失败告警只出现在启动第一分钟。停止中的BTC/ETH网格500毫秒保护循环每分钟约20–26次由成功转失败（reason=Unknown，即非gRPC分类错误或上游Unknown），portfolio对同两品种也有同频RECOVERING；该路径在本次改动之前返回、portfolio代码未变，推断为两网格资金账户撮合读取的既有间歇失败（发布前日志已随容器重建丢失，未证实）。网格启动后单次求值失败会在下一次（500毫秒）重试。
+- 回滚：原四核心与merchant-ui镜像及`compose-before`保留在dw `.deploy/grid-continue-20261216/`；旧核心在10条账本上拒绝就绪，回滚须按0007约束恢复严格的`halt_after_stop_loss='true'`条件（存在false实例时须先改回）并删除第10条账本记录，不自动执行。私有材料位于本机`.cache/grid-continue-20261216/`与dw同名目录。
+- 待完成：两网格仍停止、`halt_after_stop_loss`仍为true。需在商户后台编辑两网格关闭“止损后停止”并启动；启动后立即在dw各真实买入首笔约100 USDT。
+
 ## 2026-12-16 卡死长网格一次性解除
 
 BTC与ETH只做多网格（grid-long-btcusdt-20000、grid-long-ethusdt-20001）自2026-11-10起停在STOPPING：止损卖单回执丢失（UNKNOWN、无订单ID），数据于11-30从源环境复制，dw撮合查不到该单，策略每次求值都报RECOVERING。用户确认清理方案后执行，未替换在运行的execution。
