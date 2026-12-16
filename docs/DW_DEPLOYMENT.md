@@ -20,9 +20,10 @@
 - 五个镜像打成一个归档（281392988字节）传输，SHA256一致；Compose只改13行（四核心image/VERSION/BUILD、merchant-ui image）。
 - 切换（UTC）：08:11:59停止四核心（4秒）；08:12:04以新execution镜像一次性容器运行`instanceupgrade`，升级并校验成功；新四核心08:12:21全部healthy，交易中断约22秒。08:12:24 merchant-ui更新，HTTP 200，前端包含“止损后停止”开关及新提示。
 - 发布后：新增第10条账本`0010_long_grid_continue.sql`（校验和`8d3fc325…`与本地一致），前9条不变；只有`current_instance_parameters`约束定义变化，触发器函数不变；实例、参数历史（981条）、账户政策、品种、模板、网格游标与动作（16条）摘要与发布前完全一致，197个实例仍运行。四核心重启0次。
-- 运行观察（08:12–08:14）：铺单`QUOTE_SEND_STATS`与WashTrade`WASH_SOURCE_STATS`正常输出；market源失败告警只出现在启动第一分钟。停止中的BTC/ETH网格500毫秒保护循环每分钟约20–26次由成功转失败（reason=Unknown，即非gRPC分类错误或上游Unknown），portfolio对同两品种也有同频RECOVERING；该路径在本次改动之前返回、portfolio代码未变，推断为两网格资金账户撮合读取的既有间歇失败（发布前日志已随容器重建丢失，未证实）。网格启动后单次求值失败会在下一次（500毫秒）重试。
+- 运行观察（08:12–08:14）：铺单`QUOTE_SEND_STATS`与WashTrade`WASH_SOURCE_STATS`正常输出；market源失败告警只出现在启动第一分钟。BTC/ETH网格500毫秒保护循环每分钟约20–26次由成功转失败（reason=Unknown），portfolio对同两品种也有同频RECOVERING：经核对为同一基金非阻塞写入门控的正常碰撞——portfolio的GetSnapshot、strategy的网格求值RPC与保护循环共用该门控，忙时返回`ErrLeaseHeld`，日志分类未覆盖而显示为Unknown；下一次求值重试，与本次改动无关。
 - 回滚：原四核心与merchant-ui镜像及`compose-before`保留在dw `.deploy/grid-continue-20261216/`；旧核心在10条账本上拒绝就绪，回滚须按0007约束恢复严格的`halt_after_stop_loss='true'`条件（存在false实例时须先改回）并删除第10条账本记录，不自动执行。私有材料位于本机`.cache/grid-continue-20261216/`与dw同名目录。
-- 待完成：两网格仍停止、`halt_after_stop_loss`仍为true。需在商户后台编辑两网格关闭“止损后停止”并启动；启动后立即在dw各真实买入首笔约100 USDT。
+- 启动（用户在商户后台操作）：ETH网格08:16:49启动（控制版本13→14），08:16:50首笔IOC买入0.071、均价1389.46、名义98.65 USDT全部成交；BTC网格08:17:02启动（15→16），首笔买入0.002、均价44460.1、名义88.92 USDT（按lot向下取整）全部成交。两游标RUNNING、各一批，下一买入价为均价×0.99，无在途动作；运行实例197→199。
+- 待完成：两网格启动时`halt_after_stop_loss`仍为true（历史只有两条启动记录、无参数编辑），止损后仍会停止；需在商户后台（刷新页面以加载新前端）编辑关闭“止损后停止”，运行中修改约1秒生效。
 
 ## 2026-12-16 卡死长网格一次性解除
 
