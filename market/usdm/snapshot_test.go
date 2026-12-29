@@ -83,6 +83,8 @@ func quietDepthFixture(t *testing.T, fail bool) (*Feed, *atomic.Int64, <-chan st
 			return
 		}
 		defer func() { _ = conn.Close() }()
+		// No pong: without link evidence only a real observation is fresh.
+		conn.SetPingHandler(func(string) error { return nil })
 		frame := fmt.Sprintf(`{"e":"depthUpdate","E":%d,"s":"SUNUSDT","U":10,"u":10,"b":[["99","1"]],"a":[["101","1"]]}`, time.Now().UnixMilli())
 		if err := conn.WriteMessage(websocket.TextMessage, []byte(frame)); err != nil {
 			return

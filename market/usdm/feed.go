@@ -66,28 +66,33 @@ func NewFeed(symbol string) (*Feed, error) {
 }
 
 // Run owns an independent reconnecting WS reader and same-source REST fallback.
-// Only this coordinator publishes; both input queues are one latest observation.
+// Only this coordinator publishes; every input queue is one latest observation.
+// A quiet book stays valid only while its own socket answers pings, and never
+// beyond quietBookAge.
 // All readers, queued admissions and sockets are cancelled and joined on exit.
 func (f *Feed) Run(parent context.Context, publish func(context.Context, *commonv1.VenueBook) error) error {
 	if parent == nil || publish == nil {
 		return native.ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(parent)
-	wsUpdates := make(chan *commonv1.VenueBook, 1)
+	wsUpdates := make(chan depthPush, 1)
 	restUpdates := make(chan depthFallback, 1)
+	proofs := make(chan depthProof, 1)
 	failures := make(chan error, 2)
 	activity := &depthActivity{
 		last: time.Now(),
 		wake: make(chan struct{}, 1),
 	}
 	var workers sync.WaitGroup
-	workers.Go(func() { failures <- f.reconnectDepth(ctx, wsUpdates) })
+	workers.Go(func() { failures <- f.reconnectDepth(ctx, wsUpdates, proofs) })
 	workers.Go(func() { failures <- f.fallbackDepth(ctx, activity, restUpdates) })
 	defer func() { cancel(); workers.Wait(); f.http.CloseIdleConnections() }()
 	var sequence int64
+	var retained retainedDepth
 	fallback := false
 	for {
 		var book *commonv1.VenueBook
+		var opened time.Time
 		var rest bool
 		var queued time.Duration
 		select {
@@ -95,7 +100,23 @@ func (f *Feed) Run(parent context.Context, publish func(context.Context, *common
 			return ctx.Err()
 		case err := <-failures:
 			return err
-		case book = <-wsUpdates:
+		case retained.proof = <-proofs:
+			// The book did not change; only its validity and the next REST
+			// check follow the live link.
+			if retained.keptUntil() == 0 {
+				continue
+			}
+			activity.prove(retained.proof.sent)
+			if kept := retained.extended(); kept != nil {
+				if err := publish(ctx, kept); err != nil {
+					return err
+				}
+				retained.book = kept
+			}
+			continue
+		case update := <-wsUpdates:
+			book, opened = update.book, update.opened
+			retained.doubted = time.Time{}
 		case update := <-restUpdates:
 			book, queued, rest = update.book, update.waited, true
 		}
@@ -105,7 +126,10 @@ func (f *Feed) Run(parent context.Context, publish func(context.Context, *common
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if !rest {
+		if rest {
+			retained.acceptSnapshot(book)
+		} else {
+			retained.acceptPush(book, opened)
 			activity.accept()
 		}
 		if err := publish(ctx, book); err != nil {
@@ -129,7 +153,8 @@ func (f *Feed) Run(parent context.Context, publish func(context.Context, *common
 	}
 }
 
-func (f *Feed) runFrames(parent context.Context, publish func(context.Context, []byte, time.Time) error) (result error) {
+// runFrames owns one socket. A link, when given, pings it for liveness proofs.
+func (f *Feed) runFrames(parent context.Context, link *depthLink, publish func(context.Context, []byte, time.Time) error) (result error) {
 	ctx, cancel := context.WithTimeout(parent, 23*time.Hour)
 	defer cancel()
 	conn, response, err := f.dialer.DialContext(ctx, f.url, nil)
@@ -146,6 +171,9 @@ func (f *Feed) runFrames(parent context.Context, publish func(context.Context, [
 		}
 		return conn.WriteControl(websocket.PongMessage, []byte(data), time.Now().Add(time.Second))
 	})
+	if link != nil {
+		defer link.start(ctx, conn)()
+	}
 	closed := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close(); close(closed) })
 	defer func() {

@@ -83,7 +83,7 @@ func (f *TradeFeed) Run(ctx context.Context, publish func(context.Context, *comm
 		return native.ErrInvalid
 	}
 	var sequence int64
-	return f.session.runFrames(ctx, func(work context.Context, data []byte, received time.Time) error {
+	return f.session.runFrames(ctx, nil, func(work context.Context, data []byte, received time.Time) error {
 		trade, err := DecodeTrade(data, f.session.symbol, received)
 		if err != nil {
 			return err

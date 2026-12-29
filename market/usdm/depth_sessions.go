@@ -11,13 +11,16 @@ import (
 	"github.com/hmlax/muskdeer/deer/trading/native"
 )
 
-// depthActivity cancels only the redundant REST attempt when an accepted WS
-// observation resumes. The coordinator owns acceptance and the source sequence.
+// depthActivity decides when REST must read, and cancels only the redundant
+// REST attempt when an accepted WS observation resumes. The coordinator owns
+// acceptance and the source sequence.
 type depthActivity struct {
-	mu     sync.Mutex
-	last   time.Time
-	cancel context.CancelFunc
-	wake   chan struct{}
+	mu        sync.Mutex
+	last      time.Time // Latest accepted push, or the feed's start.
+	proven    time.Time // Latest ping whose pong keeps the current book.
+	refreshed time.Time // Start of the latest successful REST read.
+	cancel    context.CancelFunc
+	wake      chan struct{}
 }
 
 func (a *depthActivity) accept() {
@@ -34,16 +37,49 @@ func (a *depthActivity) accept() {
 	}
 }
 
+// prove records that the link still keeps the current book. It only postpones
+// REST, so a waiting timer needs no wake: it rechecks quietAt when it fires.
+func (a *depthActivity) prove(sent time.Time) {
+	a.mu.Lock()
+	a.proven = sent
+	a.mu.Unlock()
+}
+
+func (a *depthActivity) refresh(started time.Time) {
+	a.mu.Lock()
+	a.refreshed = started
+	a.mu.Unlock()
+}
+
 func (a *depthActivity) quietAt() time.Time {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.last.Add(snapshotInterval)
+	return a.dueLocked()
+}
+
+// dueLocked keeps the original schedule after the last push. While pongs keep
+// the book, REST is a check due at quietVerifyAge; once they stop, the original
+// schedule runs again from the last one.
+func (a *depthActivity) dueLocked() time.Time {
+	due := a.last.Add(snapshotInterval)
+	if !a.proven.After(a.last) {
+		return due
+	}
+	observed := a.last
+	if a.refreshed.After(observed) {
+		observed = a.refreshed
+	}
+	due = a.proven.Add(snapshotInterval)
+	if check := observed.Add(quietVerifyAge); check.Before(due) {
+		return check
+	}
+	return due
 }
 
 func (a *depthActivity) attempt(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if time.Now().Before(a.last.Add(snapshotInterval)) {
+	if time.Now().Before(a.dueLocked()) {
 		return nil, nil, false
 	}
 	work, cancel := context.WithCancel(ctx)
@@ -62,13 +98,20 @@ type depthFallback struct {
 	waited time.Duration
 }
 
-func (f *Feed) reconnectDepth(ctx context.Context, updates chan *common.VenueBook) error {
+// depthPush is one pushed book and the open time of the socket that carried it.
+type depthPush struct {
+	book   *common.VenueBook
+	opened time.Time
+}
+
+func (f *Feed) reconnectDepth(ctx context.Context, updates chan depthPush, proofs chan depthProof) error {
 	attempt := 0
 	for ctx.Err() == nil {
 		seen := false
 		var firstFrame time.Time
 		var reportErr error
-		err := f.runFrames(ctx, func(work context.Context, data []byte, received time.Time) error {
+		link := &depthLink{proofs: proofs}
+		err := f.runFrames(ctx, link, func(work context.Context, data []byte, received time.Time) error {
 			book, err := Decode(data, f.symbol, received)
 			if err != nil {
 				return sourceError(sourceStageWSDecode, err, 0)
@@ -86,18 +129,10 @@ func (f *Feed) reconnectDepth(ctx context.Context, updates chan *common.VenueBoo
 				firstFrame = received
 			}
 			seen = true
-			select {
-			case updates <- book:
-			default:
-				select {
-				case <-updates:
-				default:
-				}
-				select {
-				case updates <- book:
-				default:
-				}
-			}
+			offerLatest(updates, depthPush{
+				book:   book,
+				opened: link.opened,
+			})
 			return work.Err()
 		})
 		if ctx.Err() != nil {
@@ -134,6 +169,16 @@ func (f *Feed) reconnectDepth(ctx context.Context, updates chan *common.VenueBoo
 
 func (f *Feed) fallbackDepth(ctx context.Context, activity *depthActivity, updates chan depthFallback) error {
 	next := activity.quietAt()
+	// Start-to-start cadence keeps a slow but successful HTTP response from
+	// consuming the next refresh interval as well as its own time. It is also
+	// the floor between attempts while reads fail.
+	var floor time.Time
+	schedule := func() time.Time {
+		if due := activity.quietAt(); due.After(floor) {
+			return due
+		}
+		return floor
+	}
 	for ctx.Err() == nil {
 		timer := time.NewTimer(max(0, time.Until(next)))
 		select {
@@ -142,16 +187,17 @@ func (f *Feed) fallbackDepth(ctx context.Context, activity *depthActivity, updat
 			return ctx.Err()
 		case <-activity.wake:
 			timer.Stop()
-			next = activity.quietAt()
+			next = schedule()
 			continue
 		case <-timer.C:
 		}
 		work, cancel, quiet := activity.attempt(ctx)
 		if !quiet {
-			next = activity.quietAt()
+			next = schedule()
 			continue
 		}
 		queued := time.Now()
+		floor = queued.Add(snapshotInterval)
 		book, err := f.snapshot(work)
 		resumed := errors.Is(work.Err(), context.Canceled) && ctx.Err() == nil
 		cancel()
@@ -169,29 +215,14 @@ func (f *Feed) fallbackDepth(ctx context.Context, activity *depthActivity, updat
 			}
 		}
 		if err == nil && !resumed {
-			update := depthFallback{
+			started := time.UnixMilli(book.SnapshotStartedAtMs)
+			activity.refresh(started)
+			offerLatest(updates, depthFallback{
 				book:   book,
-				waited: max(0, time.UnixMilli(book.SnapshotStartedAtMs).Sub(queued)),
-			}
-			select {
-			case updates <- update:
-			default:
-				select {
-				case <-updates:
-				default:
-				}
-				select {
-				case updates <- update:
-				default:
-				}
-			}
+				waited: max(0, started.Sub(queued)),
+			})
 		}
-		// Start-to-start cadence keeps a slow but successful HTTP response
-		// from consuming the next refresh interval as well as its own time.
-		next = queued.Add(snapshotInterval)
-		if resumed {
-			next = activity.quietAt()
-		}
+		next = schedule()
 	}
 	return ctx.Err()
 }
