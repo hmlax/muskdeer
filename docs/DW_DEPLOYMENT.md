@@ -12,13 +12,46 @@
 
 复用目标主机已有基础服务，Nacos使用两个独立命名空间。服务间mTLS使用新证书；后台沿用复制的登录账号及前端配对配置。缓存和实时行情在目标环境独立生成。
 
+## 2026-12-29 主机重启后自动启动
+
+主机重启后，Colima虚拟机由部署账户自己的启动项拉起，不需要登录或管理员权限；容器随后按各自的`unless-stopped`策略恢复。**重启后真实交易会自动恢复**，需要保持停机时先放停用文件。
+
+启动链路：
+
+1. 系统cron执行部署账户crontab中的`@reboot`。
+2. 该条目把`~/Library/LaunchAgents/com.hmlax.muskdeer.dw-autostart.plist`加载到用户后台域；加载失败时直接运行同一脚本。
+3. 任务执行`scripts/deploy/colima_autostart.py --state-dir <部署目录>/.deploy/autostart`：等网络最多3分钟（超时照常启动），再执行`colima start`，失败按15/30/60秒间隔重试，最多10次。
+
+规则：
+
+- 按`kern.bootsessionuuid`每次开机只处理一次。cron守护进程自身重启也会触发`@reboot`，此时不会拉起被人为停止的虚拟机。
+- 断电会留下Lima的PID文件；编号被其他进程占用时，`colima start`会报错退出。脚本只删除不属于本账户`limactl`进程的PID文件。
+- 不由cron直接启动虚拟机：cron子进程优先级为20，经launchd Interactive任务为31，与SSH启动一致。本机回环600字节往返，cron启动的p50/p99约195/390µs，SSH启动约130/210µs，launchd启动约112/196µs。
+
+plist必须包含`LimitLoadToSessionType=Background`、`ProcessType=Interactive`、`AbandonProcessGroup=true`、`RunAtLoad=true`；缺少第一项时后台域加载报错5。
+
+维护（在dw上执行）：
+
+```sh
+touch <部署目录>/.deploy/autostart/autostart.off   # 下次重启不自动启动；删除该文件即恢复
+tail <部署目录>/.deploy/autostart/autostart.log    # READY / SKIP / FAILED / GAVE UP
+crontab -l                                         # 查看启动项；crontab -r 为彻底移除
+```
+
+验证：在独立`COLIMA_HOME`、`DOCKER_CONFIG`的2核2GiB临时虚拟机上完成，用后已删除。
+
+- 首次写入crontab使cron启动并触发`@reboot`，无人登录时30秒启动成功。
+- 强制结束虚拟机进程，并让PID文件指向无关进程：直接`colima start`失败，经完整链路22秒恢复；虚拟机内访问内网上游和币安行情均无错误。
+- 正式任务执行一次，识别虚拟机已在运行并跳过；全部运行中容器的ID、启动时间和重启次数不变。
+- 没有真实重启主机，因此开机早期的cron、无线网络和各服务恢复顺序尚未实测。
+
 ## 2026-12-29 停机恢复与安静盘口续期发布
 
 停机与恢复：
 
 - 02:53:15 UTC dw主机关机，02:56重新启动，重启原因未查到。Colima虚拟机不随主机自动启动，全部服务停到03:09。停机时3,687笔本项目挂单（97个品种）留在上游撮合中无人管理，03:07核对均未成交；BTC、ETH两个长网格各持有一批多仓，期间没有止损保护。
 - 经用户确认，03:09:16执行`colima start`，容器按`unless-stopped`策略自动启动，约30秒后四核心healthy。execution启动后撤掉全部停机前挂单并重新铺单，03:10核对剩余0笔；两网格游标与上游持仓一致，继续运行；199个实例开关、参数和历史未变。
-- 主机再次重启仍会同样停机，自动启动尚未配置。
+- 当时尚未配置自动启动；同日已补上，见下一节。
 
 发布：
 
